@@ -16,12 +16,14 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('items.import') }}" class="btn btn-light-success btn-sm fw-bold">
-                <i class="bi bi-file-earmark-excel-fill me-1"></i> Import Excel / CSV
-            </a>
-            <a href="{{ route('items.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-plus-circle me-1"></i> Tambah Barang / Jasa
-            </a>
+            @if(auth()->user()?->hasRole('admin') || auth()->user()?->hasPermission('create_master_items'))
+                <a href="{{ route('items.import') }}" class="btn btn-light-success btn-sm fw-bold">
+                    <i class="bi bi-file-earmark-excel-fill me-1"></i> Import Excel / CSV
+                </a>
+                <a href="{{ route('items.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Tambah Barang / Jasa
+                </a>
+            @endif
         </div>
     </div>
 
@@ -152,31 +154,37 @@
                                     Aksi
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
-                                    <li>
-                                        <a class="dropdown-item py-2" href="{{ route('items.edit', $item->id) }}">
-                                            <i class="bi bi-pencil-square text-warning me-2"></i> Edit Barang
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item py-2" href="{{ route('items.duplicate', $item->id) }}">
-                                            <i class="bi bi-files text-primary me-2"></i> Salin / Duplikasi
-                                        </a>
-                                    </li>
+                                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->hasPermission('edit_master_items'))
+                                        <li>
+                                            <a class="dropdown-item py-2" href="{{ route('items.edit', $item->id) }}">
+                                                <i class="bi bi-pencil-square text-warning me-2"></i> Edit Barang
+                                            </a>
+                                        </li>
+                                    @endif
+                                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->hasPermission('create_master_items'))
+                                        <li>
+                                            <a class="dropdown-item py-2" href="{{ route('items.duplicate', $item->id) }}">
+                                                <i class="bi bi-files text-primary me-2"></i> Salin / Duplikasi
+                                            </a>
+                                        </li>
+                                    @endif
                                     <li>
                                         <a class="dropdown-item py-2" href="{{ route('items.stock-card', $item->id) }}">
                                             <i class="bi bi-card-list text-info me-2"></i> Kartu Stok
                                         </a>
                                     </li>
-                                    <li><hr class="dropdown-divider my-1"></li>
-                                    <li>
-                                        <form action="{{ route('items.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Hapus barang {{ $item->name }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="dropdown-item py-2 text-danger">
-                                                <i class="bi bi-trash text-danger me-2"></i> Hapus
-                                            </button>
-                                        </form>
-                                    </li>
+                                    @if(auth()->user()?->hasRole('admin') || auth()->user()?->hasPermission('delete_master_items'))
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <form action="{{ route('items.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Hapus barang {{ $item->name }}?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="dropdown-item py-2 text-danger">
+                                                    <i class="bi bi-trash text-danger me-2"></i> Hapus
+                                                </button>
+                                            </form>
+                                        </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

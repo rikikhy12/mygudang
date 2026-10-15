@@ -8,11 +8,20 @@ use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\Unit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class ItemImportController extends Controller
+class ItemImportController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:create_master_items'),
+        ];
+    }
+
     /**
      * Show import form & upload UI.
      */

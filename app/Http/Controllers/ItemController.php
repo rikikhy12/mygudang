@@ -13,11 +13,23 @@ use App\Models\ItemWarehousePrice;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-class ItemController extends Controller
+class ItemController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_items', only: ['index', 'stockCard', 'show']),
+            new Middleware('permission:create_master_items', only: ['create', 'store', 'duplicate']),
+            new Middleware('permission:edit_master_items', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_items', only: ['destroy']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $search = $request->query('search');

@@ -431,10 +431,7 @@
                     @foreach($groupedMenus as $sectionName => $menuItems)
                         @php
                             $visibleItems = $menuItems->filter(function($item) {
-                                if ($item->permission_name === 'role:admin') {
-                                    return auth()->check() && auth()->user()->hasRole('admin');
-                                }
-                                return true;
+                                return $item->isAccessibleBy(auth()->user());
                             });
                         @endphp
                         @if($visibleItems->isNotEmpty())

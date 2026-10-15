@@ -29,18 +29,19 @@ use Illuminate\Support\Facades\Route;
 
 // Storage file fallback route to prevent 403 Forbidden on Windows / Laragon / artisan serve
 Route::get('/storage/{path}', function ($path) {
-    $filePath = storage_path('app/public/' . $path);
+    $filePath = storage_path('app/public/'.$path);
     if (! file_exists($filePath)) {
-        $filePath = public_path('storage/' . $path);
+        $filePath = public_path('storage/'.$path);
     }
     if (! file_exists($filePath)) {
-        $filePath = public_path('uploads/' . $path);
+        $filePath = public_path('uploads/'.$path);
     }
     if (! file_exists($filePath)) {
         abort(404);
     }
 
     $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+
     return response()->file($filePath, [
         'Content-Type' => $mime,
         'Cache-Control' => 'public, max-age=86400',
@@ -75,7 +76,9 @@ Route::middleware(['auth'])->group(function () {
         Route::resource('categories', ItemCategoryController::class);
         Route::resource('contacts', ContactController::class);
         Route::resource('warehouses', WarehouseController::class);
+    });
 
+    Route::middleware(['permission:view_master_items'])->group(function () {
         Route::get('items/import', [ItemImportController::class, 'index'])->name('items.import');
         Route::get('items/import/template', [ItemImportController::class, 'downloadTemplate'])->name('items.import.template');
         Route::post('items/import/preview', [ItemImportController::class, 'preview'])->name('items.import.preview');
