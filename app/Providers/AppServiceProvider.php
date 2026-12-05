@@ -5,7 +5,7 @@ namespace App\Providers;
 use App\Models\Menu;
 use Database\Seeders\MenuSeeder;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -37,6 +37,61 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
+        if (! app()->runningInConsole() && ! app()->runningUnitTests() && ! Cache::has('app_schema_bootstrapped_v1')) {
+            $this->bootstrapLegacySchema();
+            Cache::forever('app_schema_bootstrapped_v1', true);
+        }
+
+        View::composer('layouts.app', function ($view) {
+            try {
+                if (app()->runningUnitTests()) {
+                    $menus = Menu::whereNull('parent_id')
+                        ->where('is_active', true)
+                        ->with('children')
+                        ->orderBy('order')
+                        ->get();
+                } else {
+                    $menus = Cache::remember('app_sidebar_menus_v1', 300, function () {
+                        if (! Schema::hasTable('menus')) {
+                            Schema::create('menus', function (Blueprint $table) {
+                                $table->id();
+                                $table->unsignedBigInteger('parent_id')->nullable();
+                                $table->string('name');
+                                $table->string('section')->nullable();
+                                $table->string('route')->nullable();
+                                $table->string('url')->nullable();
+                                $table->string('icon')->nullable();
+                                $table->string('badge')->nullable();
+                                $table->string('badge_color')->nullable();
+                                $table->string('permission_name')->nullable();
+                                $table->integer('order')->default(0);
+                                $table->boolean('is_active')->default(true);
+                                $table->timestamps();
+                            });
+
+                            (new MenuSeeder)->run();
+                        }
+
+                        return Menu::whereNull('parent_id')
+                            ->where('is_active', true)
+                            ->with('children')
+                            ->orderBy('order')
+                            ->get();
+                    });
+                }
+
+                $view->with('dbMenus', $menus);
+            } catch (\Throwable $e) {
+                $view->with('dbMenus', collect([]));
+            }
+        });
+    }
+
+    /**
+     * One-time legacy schema bootstrapper for older installations.
+     */
+    protected function bootstrapLegacySchema(): void
+    {
         try {
             if (Schema::hasTable('items') && ! Schema::hasColumn('items', 'image')) {
                 Schema::table('items', function (Blueprint $table) {
@@ -223,83 +278,5 @@ class AppServiceProvider extends ServiceProvider
         } catch (\Throwable $e) {
             // Ignore if in migration
         }
-
-        View::composer('layouts.app', function ($view) {
-            try {
-                if (! Schema::hasTable('menus')) {
-                    Schema::create('menus', function (Blueprint $table) {
-                        $table->id();
-                        $table->unsignedBigInteger('parent_id')->nullable();
-                        $table->string('name');
-                        $table->string('section')->nullable();
-                        $table->string('route')->nullable();
-                        $table->string('url')->nullable();
-                        $table->string('icon')->nullable();
-                        $table->string('badge')->nullable();
-                        $table->string('badge_color')->nullable();
-                        $table->string('permission_name')->nullable();
-                        $table->integer('order')->default(0);
-                        $table->boolean('is_active')->default(true);
-                        $table->timestamps();
-                    });
-
-                    (new MenuSeeder)->run();
-                } else {
-                    // Auto-sync missing return menus if not yet in db
-                    if (! Menu::where('route', 'procurement.returns.index')->exists()) {
-                        Menu::create([
-                            'section' => 'Procurement (Pembelian)',
-                            'name' => 'Retur Pembelian',
-                            'route' => 'procurement.returns.index',
-                            'icon' => 'bi-box-arrow-left text-danger',
-                            'order' => 24,
-                            'is_active' => true,
-                        ]);
-                    }
-                    if (! Menu::where('route', 'sales.returns.index')->exists()) {
-                        Menu::create([
-                            'section' => 'Sales (Penjualan)',
-                            'name' => 'Retur Penjualan',
-                            'route' => 'sales.returns.index',
-                            'icon' => 'bi-arrow-return-left text-warning',
-                            'order' => 34,
-                            'is_active' => true,
-                        ]);
-                    }
-                    if (! Menu::where('route', 'sales.reports.commissions')->exists()) {
-                        Menu::create([
-                            'section' => 'Sales (Penjualan)',
-                            'name' => 'Laporan Komisi Sales',
-                            'route' => 'sales.reports.commissions',
-                            'icon' => 'bi-award-fill text-warning',
-                            'order' => 36,
-                            'is_active' => true,
-                        ]);
-                    }
-
-                    // Auto deduplicate menus if any double entries exist
-                    $duplicates = Menu::select('name', 'section', DB::raw('MIN(id) as keep_id'), DB::raw('COUNT(*) as total'))
-                        ->groupBy('name', 'section')
-                        ->having('total', '>', 1)
-                        ->get();
-                    foreach ($duplicates as $dup) {
-                        Menu::where('name', $dup->name)
-                            ->where('section', $dup->section)
-                            ->where('id', '>', $dup->keep_id)
-                            ->delete();
-                    }
-                }
-
-                $menus = Menu::whereNull('parent_id')
-                    ->where('is_active', true)
-                    ->with('children')
-                    ->orderBy('order')
-                    ->get();
-
-                $view->with('dbMenus', $menus);
-            } catch (\Throwable $e) {
-                $view->with('dbMenus', collect([]));
-            }
-        });
     }
 }

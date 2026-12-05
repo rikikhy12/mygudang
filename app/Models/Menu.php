@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 class Menu extends Model
@@ -27,6 +28,12 @@ class Menu extends Model
         'is_active' => 'boolean',
         'order' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('app_sidebar_menus_v1'));
+        static::deleted(fn () => Cache::forget('app_sidebar_menus_v1'));
+    }
 
     public function parent(): BelongsTo
     {

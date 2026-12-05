@@ -25,18 +25,12 @@ class DashboardController extends Controller
             $totalCash += $acc->calculateBalance(null, $today);
         }
 
-        // Accounts Receivable (1101) & Accounts Payable (2001)
-        $arAcc = ChartOfAccount::where('code', '1101')->first();
-        $totalAR = $arAcc ? $arAcc->calculateBalance(null, $today) : 0;
-
-        $apAcc = ChartOfAccount::where('code', '2001')->first();
-        $totalAP = $apAcc ? $apAcc->calculateBalance(null, $today) : 0;
-
-        // Inventory Value
-        $invTrading = ChartOfAccount::where('code', '1201')->first();
-        $invManuf = ChartOfAccount::where('code', '1202')->first();
-        $totalInventory = ($invTrading ? $invTrading->calculateBalance(null, $today) : 0) +
-                          ($invManuf ? $invManuf->calculateBalance(null, $today) : 0);
+        // Accounts Receivable (1101), Accounts Payable (2001), Inventory (1201, 1202) in 1 query
+        $keyAccounts = ChartOfAccount::whereIn('code', ['1101', '2001', '1201', '1202'])->get()->keyBy('code');
+        $totalAR = isset($keyAccounts['1101']) ? $keyAccounts['1101']->calculateBalance(null, $today) : 0;
+        $totalAP = isset($keyAccounts['2001']) ? $keyAccounts['2001']->calculateBalance(null, $today) : 0;
+        $totalInventory = (isset($keyAccounts['1201']) ? $keyAccounts['1201']->calculateBalance(null, $today) : 0) +
+                          (isset($keyAccounts['1202']) ? $keyAccounts['1202']->calculateBalance(null, $today) : 0);
 
         // Fixed Assets Net Book Value
         $totalFixedAssets = FixedAsset::where('status', 'active')->sum('current_book_value');

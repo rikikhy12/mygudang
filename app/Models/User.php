@@ -42,7 +42,9 @@ class User extends Authenticatable
             $roles = [$roles];
         }
 
-        return $this->roles()->whereIn('name', $roles)->exists();
+        $this->loadMissing('roles');
+
+        return $this->roles->whereIn('name', $roles)->isNotEmpty();
     }
 
     public function hasPermission(string $permissionName): bool
@@ -52,8 +54,14 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->roles()
-            ->whereHas('permissions', fn ($q) => $q->where('name', $permissionName))
-            ->exists();
+        $this->loadMissing('roles.permissions');
+
+        foreach ($this->roles as $role) {
+            if ($role->permissions->contains('name', $permissionName)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

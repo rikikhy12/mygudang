@@ -17,8 +17,10 @@
     <link href="{{ asset('assets/css/style.bundle.css') }}" rel="stylesheet" type="text/css" />
     <link href="{{ asset('assets/css/keenicons.bundle.css') }}" rel="stylesheet" type="text/css" />
 
-    <!-- Bootstrap Icons (Fallback for existing module icons) -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <!-- Bootstrap Icons (Fallback for existing module icons, non-blocking) -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" /></noscript>
 
     <!-- Standardized Metronic 8.2 Clean Layout Stylesheet -->
     <link href="{{ asset('assets/css/custom-layout.css') }}" rel="stylesheet" type="text/css" />
