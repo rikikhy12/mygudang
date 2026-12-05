@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\DocumentNumberHelper;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Contact;
@@ -280,7 +281,7 @@ class SalesController extends Controller implements HasMiddleware
         }
 
         DB::transaction(function () use ($request) {
-            $soNumber = 'SO-'.date('Ymd').'-'.str_pad(SalesOrder::count() + 1, 4, '0', STR_PAD_LEFT);
+            $soNumber = DocumentNumberHelper::next('sales_orders', 'so_number', 'SO');
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {
@@ -348,7 +349,7 @@ class SalesController extends Controller implements HasMiddleware
 
     public function soDuplicate(SalesOrder $so)
     {
-        $newSoNumber = 'SO-'.date('Ymd').'-'.str_pad(SalesOrder::count() + 1, 4, '0', STR_PAD_LEFT);
+        $newSoNumber = DocumentNumberHelper::next('sales_orders', 'so_number', 'SO');
 
         $newSo = $so->replicate([
             'status',
@@ -434,7 +435,7 @@ class SalesController extends Controller implements HasMiddleware
         $so = SalesOrder::with('customer')->findOrFail($request->sales_order_id);
 
         DB::transaction(function () use ($request, $so, $inventoryService, $journalService) {
-            $doNumber = 'DO-'.date('Ymd').'-'.str_pad(DeliveryOrder::count() + 1, 4, '0', STR_PAD_LEFT);
+            $doNumber = DocumentNumberHelper::next('delivery_orders', 'do_number', 'DO');
 
             $do = DeliveryOrder::create([
                 'do_number' => $doNumber,
@@ -644,7 +645,7 @@ class SalesController extends Controller implements HasMiddleware
         }
 
         DB::transaction(function () use ($request, $inventoryService, $journalService) {
-            $invoiceNumber = 'SINV-'.date('Ymd').'-'.str_pad(SalesInvoice::count() + 1, 4, '0', STR_PAD_LEFT);
+            $invoiceNumber = DocumentNumberHelper::next('sales_invoices', 'invoice_number', 'SINV');
 
             $subtotal = 0.0;
             $revenueDebits = []; // [sales_account_id => amount]
@@ -1347,7 +1348,7 @@ class SalesController extends Controller implements HasMiddleware
                 }
             }
 
-            $returnNo = 'SRET-'.date('Ymd').'-'.str_pad(SalesReturn::count() + 1, 4, '0', STR_PAD_LEFT);
+            $returnNo = DocumentNumberHelper::next('sales_returns', 'return_number', 'SRET');
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {

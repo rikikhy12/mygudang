@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Helpers\DocumentNumberHelper;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use Exception;
@@ -56,9 +57,7 @@ class JournalService
         return DB::transaction(function () use (
             $referenceType, $referenceId, $referenceNo, $description, $entries, $transactionDate, $userId, $totalDebit, $totalCredit
         ) {
-            $datePrefix = date('Ymd', strtotime($transactionDate));
-            $countToday = Journal::whereDate('transaction_date', $transactionDate)->count() + 1;
-            $journalNumber = 'JRN-'.$datePrefix.'-'.str_pad($countToday, 4, '0', STR_PAD_LEFT);
+            $journalNumber = DocumentNumberHelper::next('journals', 'journal_number', 'JRN', $transactionDate);
 
             $journal = Journal::create([
                 'journal_number' => $journalNumber,

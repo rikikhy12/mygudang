@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\DocumentNumberHelper;
 use App\Models\CashTransaction;
 use App\Models\CashTransactionItem;
 use App\Models\ChartOfAccount;
@@ -96,7 +97,7 @@ class FinanceController extends Controller implements HasMiddleware
         $request->validate($rules);
 
         DB::transaction(function () use ($request, $journalService) {
-            $trxNumber = 'CR-'.date('Ymd').'-'.str_pad(CashTransaction::count() + 1, 4, '0', STR_PAD_LEFT);
+            $trxNumber = DocumentNumberHelper::next('cash_transactions', 'transaction_number', 'CR');
 
             $totalAmount = 0;
             $creditEntries = [];
@@ -246,7 +247,7 @@ class FinanceController extends Controller implements HasMiddleware
                 }
             }
 
-            $trxNumber = 'CD-'.date('Ymd').'-'.str_pad(CashTransaction::count() + 1, 4, '0', STR_PAD_LEFT);
+            $trxNumber = DocumentNumberHelper::next('cash_transactions', 'transaction_number', 'CD');
 
             $totalAmount = 0;
             $debitEntries = [];
@@ -361,7 +362,7 @@ class FinanceController extends Controller implements HasMiddleware
         ]);
 
         DB::transaction(function () use ($request, $journalService) {
-            $trxNumber = 'TRF-'.date('Ymd').'-'.str_pad(CashTransaction::count() + 1, 4, '0', STR_PAD_LEFT);
+            $trxNumber = DocumentNumberHelper::next('cash_transactions', 'transaction_number', 'TRF');
             $amount = (float) $request->amount;
 
             $sourceAcc = ChartOfAccount::findOrFail($request->account_id);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\DocumentNumberHelper;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Contact;
@@ -88,7 +89,7 @@ class ProcurementController extends Controller implements HasMiddleware
         ]);
 
         DB::transaction(function () use ($request) {
-            $prNumber = 'PR-'.date('Ymd').'-'.str_pad(PurchaseRequisition::count() + 1, 4, '0', STR_PAD_LEFT);
+            $prNumber = DocumentNumberHelper::next('purchase_requisitions', 'pr_number', 'PR');
 
             $pr = PurchaseRequisition::create([
                 'pr_number' => $prNumber,
@@ -182,7 +183,7 @@ class ProcurementController extends Controller implements HasMiddleware
         ]);
 
         DB::transaction(function () use ($request) {
-            $poNumber = 'PO-'.date('Ymd').'-'.str_pad(PurchaseOrder::count() + 1, 4, '0', STR_PAD_LEFT);
+            $poNumber = DocumentNumberHelper::next('purchase_orders', 'po_number', 'PO');
 
             $subtotal = 0;
             foreach ($request->items as $itemData) {
@@ -240,7 +241,7 @@ class ProcurementController extends Controller implements HasMiddleware
 
     public function poDuplicate(PurchaseOrder $po)
     {
-        $newPoNumber = 'PO-'.date('Ymd').'-'.str_pad(PurchaseOrder::count() + 1, 4, '0', STR_PAD_LEFT);
+        $newPoNumber = DocumentNumberHelper::next('purchase_orders', 'po_number', 'PO');
 
         $newPo = $po->replicate([
             'status',
@@ -329,7 +330,7 @@ class ProcurementController extends Controller implements HasMiddleware
         $supplier = Contact::find($supplierId);
 
         DB::transaction(function () use ($request, $po, $supplierId, $supplier, $inventoryService, $journalService) {
-            $grnNumber = 'GRN-'.date('Ymd').'-'.str_pad(GoodsReceipt::count() + 1, 4, '0', STR_PAD_LEFT);
+            $grnNumber = DocumentNumberHelper::next('goods_receipts', 'grn_number', 'GRN');
 
             $grn = GoodsReceipt::create([
                 'grn_number' => $grnNumber,
@@ -557,7 +558,7 @@ class ProcurementController extends Controller implements HasMiddleware
                 }
             }
 
-            $invoiceNumber = 'PINV-'.date('Ymd').'-'.str_pad((string) (PurchaseInvoice::count() + 1), 4, '0', STR_PAD_LEFT);
+            $invoiceNumber = DocumentNumberHelper::next('purchase_invoices', 'invoice_number', 'PINV');
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {
@@ -1354,7 +1355,7 @@ class ProcurementController extends Controller implements HasMiddleware
                 }
             }
 
-            $returnNo = 'PRET-'.date('Ymd').'-'.str_pad(PurchaseReturn::count() + 1, 4, '0', STR_PAD_LEFT);
+            $returnNo = DocumentNumberHelper::next('purchase_returns', 'return_number', 'PRET');
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {
