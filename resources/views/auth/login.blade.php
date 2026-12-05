@@ -8,8 +8,8 @@
     <!-- Brand Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('assets/media/logos/Logosg.png') }}" />
 
-    <!-- GT Walsheim Pro Font Stylesheet -->
-    <link href="{{ asset('assets/fonts/stylesheet.css') }}" rel="stylesheet" type="text/css" />
+    <!-- GT Walsheim Pro Font Stylesheet (BukuTamu Weight Standard) -->
+    <link href="{{ asset('assets/css/gt-walsheim.css') }}" rel="stylesheet" type="text/css" />
 
     <!-- Metronic 8.2 Global, Core & KeenIcons Stylesheets -->
     <link href="{{ asset('assets/plugins/global/plugins.bundle.css') }}" rel="stylesheet" type="text/css" />
