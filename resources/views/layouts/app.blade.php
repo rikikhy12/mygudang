@@ -343,6 +343,54 @@
             } catch (e) {}
         })();
 
+        // Prevent Bootstrap dropdown menus inside .table-responsive from clipping or forcing inner scrollbars
+        (function () {
+            const portalMap = new WeakMap();
+            document.addEventListener('show.bs.dropdown', function (e) {
+                const toggle = e.target;
+                if (!toggle || !toggle.closest('.table-responsive')) return;
+                const parent = toggle.closest('.dropdown, .btn-group') || toggle.parentElement;
+                const menu = parent ? parent.querySelector(':scope > .dropdown-menu') : null;
+                if (!menu) return;
+
+                portalMap.set(toggle, { menu, parent });
+                document.body.appendChild(menu);
+
+                requestAnimationFrame(() => {
+                    const rect = toggle.getBoundingClientRect();
+                    menu.style.position = 'fixed';
+                    menu.style.zIndex = '9999';
+                    menu.style.inset = 'auto';
+                    menu.style.transform = 'none';
+                    menu.style.minWidth = Math.max(165, rect.width) + 'px';
+
+                    const menuRect = menu.getBoundingClientRect();
+                    const spaceBelow = window.innerHeight - rect.bottom;
+                    const top = (spaceBelow < menuRect.height + 12 && rect.top > menuRect.height + 12)
+                        ? (rect.top - menuRect.height - 4)
+                        : (rect.bottom + 4);
+                    const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, rect.right - menuRect.width));
+
+                    menu.style.top = top + 'px';
+                    menu.style.left = left + 'px';
+                });
+            });
+
+            document.addEventListener('hidden.bs.dropdown', function (e) {
+                const info = portalMap.get(e.target);
+                if (!info) return;
+                const { menu, parent } = info;
+                menu.style.position = '';
+                menu.style.zIndex = '';
+                menu.style.top = '';
+                menu.style.left = '';
+                menu.style.inset = '';
+                menu.style.transform = '';
+                parent.appendChild(menu);
+                portalMap.delete(e.target);
+            });
+        })();
+
         // Direct Shortcuts: Alt+A (Tagihan AP), Alt+R (Faktur AR)
         document.addEventListener('keydown', function (e) {
             if (e.altKey && e.key.toLowerCase() === 'a') {

@@ -77,6 +77,24 @@
                                         </a>
                                     </li>
                                     @endif
+                                    @if($pr->status !== 'cancelled')
+                                        @php
+                                            $prLocked = \App\Models\PurchaseOrder::where('purchase_requisition_id', $pr->id)->where('status', '!=', 'cancelled')->exists();
+                                        @endphp
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        @if($prLocked)
+                                            <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-lock-fill me-2"></i> Terkunci (Sudah Jadi PO)</span></li>
+                                        @else
+                                            <li>
+                                                <form action="{{ route('procurement.pr.cancel', $pr->id) }}" method="POST" onsubmit="return confirm('Batalkan PR {{ $pr->pr_number }}?');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                                        <i class="bi bi-x-circle text-danger me-2"></i> Batalkan PR
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endif
+                                    @endif
                                 </ul>
                             </div>
                         </td>

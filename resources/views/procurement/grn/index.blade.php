@@ -78,12 +78,30 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail GRN
                                         </a>
                                     </li>
-                                    @if($grn->invoices->where('status', '!=', 'cancelled')->count() == 0)
+                                    @php
+                                        $grnHasActiveInv = $grn->invoices->where('status', '!=', 'cancelled')->count() > 0;
+                                    @endphp
+                                    @if(! $grnHasActiveInv && $grn->status !== 'cancelled')
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('procurement.invoices.create', ['grn_id' => $grn->id]) }}">
                                             <i class="bi bi-receipt text-primary me-2"></i> Buat Tagihan (AP)
                                         </a>
                                     </li>
+                                    @endif
+                                    @if($grn->status !== 'cancelled')
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        @if($grnHasActiveInv)
+                                            <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-lock-fill me-2"></i> Terkunci (Sudah Ditagih AP)</span></li>
+                                        @else
+                                            <li>
+                                                <form action="{{ route('procurement.grn.cancel', $grn->id) }}" method="POST" onsubmit="return confirm('Batalkan GRN {{ $grn->grn_number }}? Stok masuk dan jurnal akan dibalik otomatis.');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                                        <i class="bi bi-x-circle text-danger me-2"></i> Batalkan GRN
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endif
                                     @endif
                                 </ul>
                             </div>

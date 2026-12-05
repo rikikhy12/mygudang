@@ -600,4 +600,104 @@ class InvoiceCancelRbacAndCashPrintTest extends TestCase
         $invPrintRes->assertSee('page-container');
         $invPrintRes->assertDontSee('max-height: 92mm');
     }
+
+    public function test_all_transactions_cancel_and_lock_when_next_stage_exists(): void
+    {
+        $item = Item::create([
+            'code' => 'LOCK-TX-01',
+            'name' => 'Barang Lock Cancel Test',
+            'category_id' => $this->category->id,
+            'unit_id' => $this->kgUnit->id,
+            'item_type' => 'finished_good',
+            'purchase_price' => 50000,
+            'selling_price' => 80000,
+            'current_stock' => 0,
+            'current_koli' => 0,
+            'is_active' => true,
+        ]);
+
+        // 1. GRN -> Purchase Invoice locks GRN cancel; cancelling Invoice unlocks GRN cancel & reverses stock + journal
+        $this->actingAs($this->admin)->post(route('procurement.grn.store'), [
+            'supplier_id' => $this->supplier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'receipt_date' => date('Y-m-d'),
+            'delivery_note_number' => 'SJ-LOCK-01',
+            'items' => [['item_id' => $item->id, 'koli' => 2, 'quantity' => 20, 'unit_cost' => 50000]],
+        ])->assertRedirect(route('procurement.grn.index'));
+
+        $grn = GoodsReceipt::latest('id')->firstOrFail();
+        $this->assertEquals(20.0, (float) $item->fresh()->current_stock);
+
+        $this->actingAs($this->admin)->post(route('procurement.invoices.store'), [
+            'goods_receipt_id' => $grn->id,
+            'supplier_id' => $this->supplier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'invoice_date' => date('Y-m-d'),
+            'due_date' => date('Y-m-d', strtotime('+7 days')),
+            'save_action' => 'confirm',
+            'items' => [['item_id' => $item->id, 'koli' => 2, 'quantity' => 20, 'unit_price' => 50000]],
+        ])->assertRedirect();
+
+        $pi = PurchaseInvoice::latest('id')->firstOrFail();
+
+        // Attempting to cancel GRN while PI is active must be LOCKED
+        $this->actingAs($this->admin)->post(route('procurement.grn.cancel', $grn->id))
+            ->assertSessionHas('error');
+        $this->assertNotEquals('cancelled', $grn->fresh()->status);
+
+        // Cancel PI first -> then GRN cancel succeeds and reverses stock back to 0
+        $this->actingAs($this->admin)->post(route('procurement.invoices.cancel', $pi->id))->assertRedirect();
+        $this->actingAs($this->admin)->post(route('procurement.grn.cancel', $grn->id))
+            ->assertSessionHas('success');
+        $this->assertEquals('cancelled', $grn->fresh()->status);
+        $this->assertEquals(0.0, (float) $item->fresh()->current_stock);
+
+        // 2. SO -> DO locks SO cancel; cancelling DO restores stock & unlocks SO cancel
+        app(InventoryService::class)->recordStockMovement($item->id, $this->warehouse->id, 'OPENING', 99, 'OPN-LK', 'in', 30, 50000, 'Init', date('Y-m-d'), 3);
+
+        $this->actingAs($this->admin)->post(route('sales.so.store'), [
+            'customer_id' => $this->customer->id,
+            'order_date' => date('Y-m-d'),
+            'items' => [['item_id' => $item->id, 'koli' => 1, 'quantity' => 10, 'unit_price' => 80000, 'titipan' => 0]],
+        ])->assertRedirect(route('sales.so.index'));
+        $so = SalesOrder::latest('id')->firstOrFail();
+
+        $this->actingAs($this->admin)->post(route('sales.do.store'), [
+            'sales_order_id' => $so->id,
+            'warehouse_id' => $this->warehouse->id,
+            'delivery_date' => date('Y-m-d'),
+            'items' => [['item_id' => $item->id, 'koli' => 1, 'quantity' => 10]],
+        ])->assertRedirect(route('sales.do.index'));
+        $do = DeliveryOrder::latest('id')->firstOrFail();
+        $this->assertEquals(20.0, (float) $item->fresh()->current_stock);
+
+        // SO locked because DO is active
+        $this->actingAs($this->admin)->post(route('sales.so.cancel', $so->id))
+            ->assertSessionHas('error');
+        $this->assertNotEquals('cancelled', $so->fresh()->status);
+
+        // Cancel DO -> stock returns to 30, then SO cancel succeeds
+        $this->actingAs($this->admin)->post(route('sales.do.cancel', $do->id))
+            ->assertSessionHas('success');
+        $this->assertEquals('cancelled', $do->fresh()->status);
+        $this->assertEquals(30.0, (float) $item->fresh()->current_stock);
+
+        $this->actingAs($this->admin)->post(route('sales.so.cancel', $so->id))
+            ->assertSessionHas('success');
+        $this->assertEquals('cancelled', $so->fresh()->status);
+
+        // 3. Cash transaction cancel voids transaction and posts reversing journal
+        $this->actingAs($this->admin)->post(route('finance.cash-out.store'), [
+            'account_id' => $this->cashAcc->id,
+            'transaction_date' => date('Y-m-d'),
+            'description' => 'Biaya test cancel kas',
+            'items' => [['account_id' => $this->expenseAcc->id, 'amount' => 75000]],
+        ])->assertRedirect(route('finance.index'));
+        $trx = CashTransaction::latest('id')->firstOrFail();
+
+        $this->actingAs($this->admin)->post(route('finance.cancel', $trx->id))
+            ->assertSessionHas('success');
+        $this->assertEquals('void', $trx->fresh()->status);
+        $this->assertNotNull(Journal::where('reference_type', 'CASH_CANCEL')->where('reference_id', $trx->id)->first());
+    }
 }

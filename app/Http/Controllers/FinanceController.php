@@ -30,6 +30,7 @@ class FinanceController extends Controller implements HasMiddleware
             new Middleware('permission:create_finance_cash_out', only: ['storeCashOut']),
             new Middleware('permission:create_finance_transfers,view_finance_transfers', only: ['createTransfer']),
             new Middleware('permission:create_finance_transfers', only: ['storeTransfer']),
+            new Middleware('permission:edit_finance_cash,delete_finance_cash', only: ['cancel']),
         ];
     }
 
@@ -418,6 +419,34 @@ class FinanceController extends Controller implements HasMiddleware
         $trx->load(['account', 'targetAccount', 'contact', 'items.account', 'journal.entries.account', 'creator']);
 
         return view('finance.show', compact('trx'));
+    }
+
+    public function cancel(CashTransaction $trx, JournalService $journalService)
+    {
+        if (in_array($trx->status, ['void', 'cancelled'], true)) {
+            return back()->with('error', 'Transaksi kas ini sudah dibatalkan sebelumnya.');
+        }
+
+        DB::transaction(function () use ($trx, $journalService): void {
+            $locked = CashTransaction::with('journal')->lockForUpdate()->findOrFail($trx->id);
+            if (in_array($locked->status, ['void', 'cancelled'], true)) {
+                return;
+            }
+
+            if ($locked->journal) {
+                $journalService->reverseJournal(
+                    $locked->journal,
+                    'CASH_CANCEL',
+                    'Pembatalan Transaksi Kas '.$locked->transaction_number,
+                    date('Y-m-d'),
+                    auth()->id()
+                );
+            }
+
+            $locked->update(['status' => 'void']);
+        });
+
+        return back()->with('success', 'Transaksi kas '.$trx->transaction_number.' berhasil dibatalkan dan jurnal pembalik telah dicatat.');
     }
 
     public function print(CashTransaction $trx)

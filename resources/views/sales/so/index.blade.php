@@ -82,6 +82,25 @@
                                         </a>
                                     </li>
                                     @endif
+                                    @if($so->status !== 'cancelled')
+                                        @php
+                                            $soLocked = \App\Models\DeliveryOrder::where('sales_order_id', $so->id)->where('status', '!=', 'cancelled')->exists()
+                                                || \App\Models\SalesInvoice::where('sales_order_id', $so->id)->where('status', '!=', 'cancelled')->exists();
+                                        @endphp
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        @if($soLocked)
+                                            <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-lock-fill me-2"></i> Terkunci (Sudah Diproses)</span></li>
+                                        @else
+                                            <li>
+                                                <form action="{{ route('sales.so.cancel', $so->id) }}" method="POST" onsubmit="return confirm('Batalkan Sales Order {{ $so->so_number }}?');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                                        <i class="bi bi-x-circle text-danger me-2"></i> Batalkan SO
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endif
+                                    @endif
                                     @if($so->status == 'draft' || $so->status == 'cancelled')
                                     <li><hr class="dropdown-divider my-1"></li>
                                     <li>

@@ -39,13 +39,15 @@ class ProcurementController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view_procurement_pr', only: ['prIndex', 'prShow']),
             new Middleware('permission:create_procurement_pr', only: ['prCreate', 'prStore']),
-            new Middleware('permission:edit_procurement_pr,approve_procurement', only: ['prApprove', 'prReject']),
+            new Middleware('permission:edit_procurement_pr,approve_procurement', only: ['prApprove', 'prReject', 'prCancel']),
             new Middleware('permission:view_procurement_po', only: ['poIndex', 'poShow']),
             new Middleware('permission:create_procurement_po', only: ['poCreate', 'poStore', 'poDuplicate']),
+            new Middleware('permission:edit_procurement_po,delete_procurement_po', only: ['poCancel']),
             new Middleware('permission:delete_procurement_po', only: ['poDestroy']),
             new Middleware('permission:print_procurement_po,view_procurement_po', only: ['poPrint']),
             new Middleware('permission:view_procurement_grn', only: ['grnIndex', 'grnShow']),
             new Middleware('permission:create_procurement_grn', only: ['grnCreate', 'grnStore']),
+            new Middleware('permission:edit_procurement_grn,delete_procurement_grn', only: ['grnCancel']),
             new Middleware('permission:print_procurement_grn,view_procurement_grn', only: ['grnPrint']),
             new Middleware('permission:view_procurement_invoices', only: ['invoiceIndex', 'invoiceShow']),
             new Middleware('permission:create_procurement_invoices', only: ['invoiceCreate', 'invoiceStore']),
@@ -147,6 +149,24 @@ class ProcurementController extends Controller implements HasMiddleware
     // ==========================================
     // 2. PURCHASE ORDERS (PO)
     // ==========================================
+    public function prCancel(PurchaseRequisition $pr): RedirectResponse
+    {
+        if ($pr->status === 'cancelled') {
+            return back()->with('error', 'Purchase Requisition sudah dibatalkan sebelumnya.');
+        }
+
+        $hasActivePo = PurchaseOrder::where('purchase_requisition_id', $pr->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActivePo) {
+            return back()->with('error', 'PR terkunci karena sudah diproses menjadi Purchase Order (PO) aktif. Batalkan PO terlebih dahulu.');
+        }
+
+        $pr->update(['status' => 'cancelled']);
+
+        return back()->with('success', 'Purchase Requisition '.$pr->pr_number.' berhasil dibatalkan.');
+    }
+
     public function poIndex()
     {
         $orders = PurchaseOrder::with(['supplier', 'creator'])->latest()->get();
@@ -267,6 +287,31 @@ class ProcurementController extends Controller implements HasMiddleware
         }
 
         return redirect()->route('procurement.po.show', $newPo->id)->with('success', "Purchase Order {$po->po_number} berhasil disalin menjadi {$newPo->po_number}.");
+    }
+
+    public function poCancel(PurchaseOrder $po): RedirectResponse
+    {
+        if ($po->status === 'cancelled') {
+            return back()->with('error', 'Purchase Order sudah dibatalkan sebelumnya.');
+        }
+
+        $hasActiveGrn = GoodsReceipt::where('purchase_order_id', $po->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActiveGrn) {
+            return back()->with('error', 'PO terkunci karena sudah memiliki Penerimaan Barang (GRN) aktif. Batalkan GRN terlebih dahulu.');
+        }
+
+        $hasActivePi = PurchaseInvoice::where('purchase_order_id', $po->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActivePi) {
+            return back()->with('error', 'PO terkunci karena sudah memiliki Tagihan Supplier (AP) aktif. Batalkan Tagihan terlebih dahulu.');
+        }
+
+        $po->update(['status' => 'cancelled']);
+
+        return back()->with('success', 'Purchase Order '.$po->po_number.' berhasil dibatalkan.');
     }
 
     public function poDestroy(PurchaseOrder $po)
@@ -1268,6 +1313,63 @@ class ProcurementController extends Controller implements HasMiddleware
         $po->setRelation('createdByUser', $po->creator);
 
         return view('procurement.po.print', compact('po'));
+    }
+
+    public function grnCancel(GoodsReceipt $grn, InventoryService $inventoryService, JournalService $journalService): RedirectResponse
+    {
+        if ($grn->status === 'cancelled') {
+            return back()->with('error', 'Penerimaan Barang (GRN) sudah dibatalkan sebelumnya.');
+        }
+
+        $hasActiveInvoice = PurchaseInvoice::where('goods_receipt_id', $grn->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActiveInvoice) {
+            return back()->with('error', 'GRN terkunci karena sudah dibuatkan Tagihan Pembelian (AP) aktif. Batalkan Tagihan terlebih dahulu.');
+        }
+
+        DB::transaction(function () use ($grn, $inventoryService, $journalService): void {
+            $locked = GoodsReceipt::with(['items', 'journal'])->lockForUpdate()->findOrFail($grn->id);
+            if ($locked->status === 'cancelled') {
+                return;
+            }
+
+            $cancelDate = date('Y-m-d');
+            $inLedgers = StockLedger::where('reference_id', $locked->id)
+                ->where('reference_type', 'GRN')
+                ->where('type', 'in')
+                ->get();
+
+            foreach ($inLedgers as $ledger) {
+                $inventoryService->recordStockMovement(
+                    $ledger->item_id,
+                    $ledger->warehouse_id,
+                    'GRN_CANCEL',
+                    $locked->id,
+                    $locked->grn_number,
+                    'out',
+                    (float) $ledger->quantity,
+                    (float) $ledger->unit_cost,
+                    'Pembatalan Penerimaan Barang '.$locked->grn_number,
+                    $cancelDate,
+                    $ledger->koli
+                );
+            }
+
+            if ($locked->journal) {
+                $journalService->reverseJournal(
+                    $locked->journal,
+                    'GRN_CANCEL',
+                    'Pembatalan Penerimaan Barang '.$locked->grn_number,
+                    $cancelDate,
+                    auth()->id()
+                );
+            }
+
+            $locked->update(['status' => 'cancelled']);
+        });
+
+        return back()->with('success', 'Penerimaan Barang '.$grn->grn_number.' berhasil dibatalkan, stok dikurangi kembali, dan jurnal pembalik dicatat.');
     }
 
     public function grnPrint(GoodsReceipt $grn)

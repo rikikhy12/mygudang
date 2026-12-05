@@ -74,12 +74,30 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail DO
                                         </a>
                                     </li>
-                                    @if($do->invoices->where('status', '!=', 'cancelled')->count() == 0)
+                                    @php
+                                        $doHasActiveInv = $do->invoices->where('status', '!=', 'cancelled')->count() > 0;
+                                    @endphp
+                                    @if(! $doHasActiveInv && $do->status !== 'cancelled')
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('sales.invoices.create', ['do_id' => $do->id]) }}">
                                             <i class="bi bi-receipt-cutoff text-primary me-2"></i> Buat Faktur (AR)
                                         </a>
                                     </li>
+                                    @endif
+                                    @if($do->status !== 'cancelled')
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        @if($doHasActiveInv)
+                                            <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-lock-fill me-2"></i> Terkunci (Sudah Difaktur)</span></li>
+                                        @else
+                                            <li>
+                                                <form action="{{ route('sales.do.cancel', $do->id) }}" method="POST" onsubmit="return confirm('Batalkan Surat Jalan {{ $do->do_number }}? Stok dan jurnal akan dibalik otomatis.');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                                        <i class="bi bi-x-circle text-danger me-2"></i> Batalkan DO
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endif
                                     @endif
                                 </ul>
                             </div>

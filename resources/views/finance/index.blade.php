@@ -121,6 +121,24 @@
                                             <i class="bi bi-eye text-primary me-2"></i> Lihat Rincian
                                         </a>
                                     </li>
+                                    <li>
+                                        <a class="dropdown-item py-2" href="{{ route('finance.print', $trx->id) }}" target="_blank">
+                                            <i class="bi bi-printer text-info me-2"></i> Cetak Voucher
+                                        </a>
+                                    </li>
+                                    @if(! in_array($trx->status, ['void', 'cancelled'], true))
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <form action="{{ route('finance.cancel', $trx->id) }}" method="POST" onsubmit="return confirm('Batalkan transaksi kas {{ $trx->transaction_number }}? Jurnal pembalik akan dicatat otomatis.');">
+                                                @csrf
+                                                <button type="submit" class="dropdown-item py-2 text-danger">
+                                                    <i class="bi bi-x-circle text-danger me-2"></i> Batalkan Transaksi
+                                                </button>
+                                            </form>
+                                        </li>
+                                    @else
+                                        <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-slash-circle me-2"></i> Dibatalkan (Void)</span></li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

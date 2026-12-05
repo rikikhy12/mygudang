@@ -35,10 +35,12 @@ class SalesController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view_sales_so', only: ['soIndex', 'soShow']),
             new Middleware('permission:create_sales_so', only: ['soCreate', 'soStore', 'soDuplicate']),
+            new Middleware('permission:edit_sales_so,delete_sales_so', only: ['soCancel']),
             new Middleware('permission:delete_sales_so', only: ['soDestroy']),
             new Middleware('permission:print_sales_so,view_sales_so', only: ['soPrint']),
             new Middleware('permission:view_sales_do', only: ['doIndex', 'doShow']),
             new Middleware('permission:create_sales_do', only: ['doCreate', 'doStore']),
+            new Middleware('permission:edit_sales_do,delete_sales_do', only: ['doCancel']),
             new Middleware('permission:print_sales_do,view_sales_do', only: ['doPrint']),
             new Middleware('permission:view_sales_invoices', only: ['invoiceIndex', 'invoiceShow']),
             new Middleware('permission:create_sales_invoices', only: ['invoiceCreate', 'invoiceStore']),
@@ -377,6 +379,31 @@ class SalesController extends Controller implements HasMiddleware
         }
 
         return redirect()->route('sales.so.show', $newSo->id)->with('success', "Sales Order {$so->so_number} berhasil disalin menjadi {$newSo->so_number}.");
+    }
+
+    public function soCancel(SalesOrder $so)
+    {
+        if ($so->status === 'cancelled') {
+            return back()->with('error', 'Sales Order sudah dibatalkan sebelumnya.');
+        }
+
+        $hasActiveDo = DeliveryOrder::where('sales_order_id', $so->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActiveDo) {
+            return back()->with('error', 'Sales Order terkunci karena sudah memiliki Surat Jalan (DO) aktif. Batalkan Surat Jalan terlebih dahulu.');
+        }
+
+        $hasActiveInvoice = SalesInvoice::where('sales_order_id', $so->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActiveInvoice) {
+            return back()->with('error', 'Sales Order terkunci karena sudah memiliki Faktur Penjualan aktif. Batalkan Faktur terlebih dahulu.');
+        }
+
+        $so->update(['status' => 'cancelled']);
+
+        return back()->with('success', 'Sales Order '.$so->so_number.' berhasil dibatalkan.');
     }
 
     public function soDestroy(SalesOrder $so)
@@ -1266,6 +1293,63 @@ class SalesController extends Controller implements HasMiddleware
         $so->load(['customer', 'salesPerson', 'items.item.unit']);
 
         return view('sales.so.print', compact('so'));
+    }
+
+    public function doCancel(DeliveryOrder $do, InventoryService $inventoryService, JournalService $journalService)
+    {
+        if ($do->status === 'cancelled') {
+            return back()->with('error', 'Surat Jalan (DO) sudah dibatalkan sebelumnya.');
+        }
+
+        $hasActiveInvoice = SalesInvoice::where('delivery_order_id', $do->id)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
+        if ($hasActiveInvoice) {
+            return back()->with('error', 'Surat Jalan (DO) terkunci karena sudah diterbitkan Faktur Penjualan aktif. Batalkan Faktur terlebih dahulu.');
+        }
+
+        DB::transaction(function () use ($do, $inventoryService, $journalService): void {
+            $locked = DeliveryOrder::with(['items', 'journal'])->lockForUpdate()->findOrFail($do->id);
+            if ($locked->status === 'cancelled') {
+                return;
+            }
+
+            $cancelDate = date('Y-m-d');
+            $outLedgers = StockLedger::where('reference_id', $locked->id)
+                ->where('reference_type', 'DELIVERY_ORDER')
+                ->where('type', 'out')
+                ->get();
+
+            foreach ($outLedgers as $ledger) {
+                $inventoryService->recordStockMovement(
+                    $ledger->item_id,
+                    $ledger->warehouse_id,
+                    'DO_CANCEL',
+                    $locked->id,
+                    $locked->do_number,
+                    'in',
+                    (float) $ledger->quantity,
+                    (float) $ledger->unit_cost,
+                    'Pembatalan Surat Jalan '.$locked->do_number,
+                    $cancelDate,
+                    $ledger->koli
+                );
+            }
+
+            if ($locked->journal) {
+                $journalService->reverseJournal(
+                    $locked->journal,
+                    'DO_CANCEL',
+                    'Pembatalan Surat Jalan '.$locked->do_number,
+                    $cancelDate,
+                    auth()->id()
+                );
+            }
+
+            $locked->update(['status' => 'cancelled']);
+        });
+
+        return back()->with('success', 'Surat Jalan '.$do->do_number.' berhasil dibatalkan, stok dikembalikan, dan jurnal pembalik dicatat.');
     }
 
     public function doPrint(DeliveryOrder $do)

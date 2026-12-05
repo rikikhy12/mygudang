@@ -82,6 +82,25 @@
                                         </a>
                                     </li>
                                     @endif
+                                    @if($po->status !== 'cancelled')
+                                        @php
+                                            $poLocked = \App\Models\GoodsReceipt::where('purchase_order_id', $po->id)->where('status', '!=', 'cancelled')->exists()
+                                                || \App\Models\PurchaseInvoice::where('purchase_order_id', $po->id)->where('status', '!=', 'cancelled')->exists();
+                                        @endphp
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        @if($poLocked)
+                                            <li><span class="dropdown-item py-2 text-muted disabled"><i class="bi bi-lock-fill me-2"></i> Terkunci (Sudah Diproses)</span></li>
+                                        @else
+                                            <li>
+                                                <form action="{{ route('procurement.po.cancel', $po->id) }}" method="POST" onsubmit="return confirm('Batalkan Purchase Order {{ $po->po_number }}?');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item py-2 text-danger">
+                                                        <i class="bi bi-x-circle text-danger me-2"></i> Batalkan PO
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endif
+                                    @endif
                                     @if($po->status == 'draft' || $po->status == 'cancelled')
                                     <li><hr class="dropdown-divider my-1"></li>
                                     <li>

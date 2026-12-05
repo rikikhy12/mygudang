@@ -95,6 +95,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('pr/{pr}', [ProcurementController::class, 'prShow'])->name('pr.show');
         Route::post('pr/{pr}/approve', [ProcurementController::class, 'prApprove'])->name('pr.approve');
         Route::post('pr/{pr}/reject', [ProcurementController::class, 'prReject'])->name('pr.reject');
+        Route::post('pr/{pr}/cancel', [ProcurementController::class, 'prCancel'])->name('pr.cancel');
 
         // Purchase Order
         Route::get('po', [ProcurementController::class, 'poIndex'])->name('po.index');
@@ -102,6 +103,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('po', [ProcurementController::class, 'poStore'])->name('po.store');
         Route::get('po/{po}', [ProcurementController::class, 'poShow'])->name('po.show');
         Route::post('po/{po}/duplicate', [ProcurementController::class, 'poDuplicate'])->name('po.duplicate');
+        Route::post('po/{po}/cancel', [ProcurementController::class, 'poCancel'])->name('po.cancel');
         Route::delete('po/{po}', [ProcurementController::class, 'poDestroy'])->name('po.destroy');
         Route::get('po/{po}/print', [ProcurementController::class, 'poPrint'])->name('po.print');
 
@@ -110,6 +112,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('grn/create', [ProcurementController::class, 'grnCreate'])->name('grn.create');
         Route::post('grn', [ProcurementController::class, 'grnStore'])->name('grn.store');
         Route::get('grn/{grn}', [ProcurementController::class, 'grnShow'])->name('grn.show');
+        Route::post('grn/{grn}/cancel', [ProcurementController::class, 'grnCancel'])->name('grn.cancel');
         Route::get('grn/{grn}/print', [ProcurementController::class, 'grnPrint'])->name('grn.print');
 
         // Purchase Invoices (Tagihan AP)
@@ -153,6 +156,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('so', [SalesController::class, 'soStore'])->name('so.store');
         Route::get('so/{so}', [SalesController::class, 'soShow'])->name('so.show');
         Route::post('so/{so}/duplicate', [SalesController::class, 'soDuplicate'])->name('so.duplicate');
+        Route::post('so/{so}/cancel', [SalesController::class, 'soCancel'])->name('so.cancel');
         Route::delete('so/{so}', [SalesController::class, 'soDestroy'])->name('so.destroy');
         Route::get('so/{so}/print', [SalesController::class, 'soPrint'])->name('so.print');
 
@@ -161,6 +165,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('do/create', [SalesController::class, 'doCreate'])->name('do.create');
         Route::post('do', [SalesController::class, 'doStore'])->name('do.store');
         Route::get('do/{do}', [SalesController::class, 'doShow'])->name('do.show');
+        Route::post('do/{do}/cancel', [SalesController::class, 'doCancel'])->name('do.cancel');
         Route::get('do/{do}/print', [SalesController::class, 'doPrint'])->name('do.print');
 
         // Sales Invoices (Faktur AR)
@@ -277,6 +282,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('reports/payments/print', [OperationalReportController::class, 'paymentsPrint'])->name('reports.payments.print');
 
         Route::get('{trx}', [FinanceController::class, 'show'])->name('show');
+        Route::post('{trx}/cancel', [FinanceController::class, 'cancel'])->name('cancel');
         Route::get('{trx}/print', [FinanceController::class, 'print'])->name('print');
     });
 
