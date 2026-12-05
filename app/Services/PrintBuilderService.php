@@ -7,16 +7,27 @@ use App\Models\CashTransaction;
 use App\Models\DeliveryOrder;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseInvoice;
+use App\Models\PurchaseOrder;
 use App\Models\SalesInvoice;
+use App\Models\SalesOrder;
 use App\Models\Setting;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class PrintBuilderService
 {
+    protected const HIDDEN_COLUMNS = ['password', 'remember_token', 'created_at', 'updated_at'];
+
     public const DOCS = [
         'sales_invoice' => [
             'label' => 'Faktur Penjualan (AR)',
             'model' => SalesInvoice::class,
+            'table' => 'sales_invoices',
+            'items_relation' => 'items',
+            'items_table' => 'sales_invoice_items',
+            'relations' => ['customer', 'salesOrder', 'deliveryOrder', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
             'doc_no' => 'invoice_number',
             'default_paper' => 'HALF_A4',
             'default_w' => 210,
@@ -25,7 +36,25 @@ class PrintBuilderService
         'purchase_invoice' => [
             'label' => 'Faktur Pembelian (AP)',
             'model' => PurchaseInvoice::class,
+            'table' => 'purchase_invoices',
+            'items_relation' => 'items',
+            'items_table' => 'purchase_invoice_items',
+            'relations' => ['supplier', 'purchaseOrder', 'goodsReceipt', 'warehouse', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
             'doc_no' => 'invoice_number',
+            'default_paper' => 'HALF_A4',
+            'default_w' => 210,
+            'default_h' => 148,
+        ],
+        'sales_order' => [
+            'label' => 'Sales Order (SO)',
+            'model' => SalesOrder::class,
+            'table' => 'sales_orders',
+            'items_relation' => 'items',
+            'items_table' => 'sales_order_items',
+            'relations' => ['customer', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
+            'doc_no' => 'so_number',
             'default_paper' => 'HALF_A4',
             'default_w' => 210,
             'default_h' => 148,
@@ -33,7 +62,25 @@ class PrintBuilderService
         'delivery_order' => [
             'label' => 'Surat Jalan (DO)',
             'model' => DeliveryOrder::class,
+            'table' => 'delivery_orders',
+            'items_relation' => 'items',
+            'items_table' => 'delivery_order_items',
+            'relations' => ['customer', 'salesOrder', 'warehouse', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
             'doc_no' => 'do_number',
+            'default_paper' => 'HALF_A4',
+            'default_w' => 210,
+            'default_h' => 148,
+        ],
+        'purchase_order' => [
+            'label' => 'Purchase Order (PO)',
+            'model' => PurchaseOrder::class,
+            'table' => 'purchase_orders',
+            'items_relation' => 'items',
+            'items_table' => 'purchase_order_items',
+            'relations' => ['supplier', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
+            'doc_no' => 'po_number',
             'default_paper' => 'HALF_A4',
             'default_w' => 210,
             'default_h' => 148,
@@ -41,6 +88,11 @@ class PrintBuilderService
         'goods_receipt' => [
             'label' => 'Penerimaan Barang (GRN)',
             'model' => GoodsReceipt::class,
+            'table' => 'goods_receipts',
+            'items_relation' => 'items',
+            'items_table' => 'goods_receipt_items',
+            'relations' => ['supplier', 'purchaseOrder', 'warehouse', 'creator'],
+            'item_relations' => ['item', 'item.unit'],
             'doc_no' => 'grn_number',
             'default_paper' => 'HALF_A4',
             'default_w' => 210,
@@ -49,6 +101,11 @@ class PrintBuilderService
         'cash_voucher' => [
             'label' => 'Voucher Kas Masuk / Keluar',
             'model' => CashTransaction::class,
+            'table' => 'cash_transactions',
+            'items_relation' => 'items',
+            'items_table' => 'cash_transaction_items',
+            'relations' => ['account', 'targetAccount', 'contact', 'creator'],
+            'item_relations' => ['account'],
             'doc_no' => 'transaction_number',
             'default_paper' => 'THIRD_A4',
             'default_w' => 210,
@@ -60,6 +117,7 @@ class PrintBuilderService
         'GT Walsheim Pro, Inter, sans-serif' => 'GT Walsheim Pro (Default)',
         'Inter, Arial, sans-serif' => 'Inter / Clean Sans',
         'Arial, Helvetica, sans-serif' => 'Arial / Helvetica',
+        'Verdana, Geneva, sans-serif' => 'Verdana (Tajam di Dot Matrix)',
         'Courier New, monospace' => 'Courier New (Dot Matrix)',
         'Georgia, serif' => 'Georgia (Formal Serif)',
     ];
@@ -72,6 +130,128 @@ class PrintBuilderService
     public static function setModuleLinked(string $docType, bool $linked): void
     {
         Setting::set("print_builder_linked_{$docType}", $linked ? '1' : '0', 'print_builder', "Aktifkan Print Builder untuk {$docType}");
+    }
+
+    /**
+     * Describe the database tables & relations bound to a docType.
+     *
+     * @return array{table: string, items_table: string, relations: array<int, string>, item_fields: array<string, string>}
+     */
+    public function schemaMetadata(string $docType): array
+    {
+        $cfg = self::DOCS[$docType] ?? self::DOCS['sales_invoice'];
+        $itemFields = ['no' => 'Nomor Urut Baris'];
+
+        if (Schema::hasTable($cfg['items_table'])) {
+            foreach (Schema::getColumnListing($cfg['items_table']) as $col) {
+                if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                    continue;
+                }
+                $itemFields[$col] = "{$cfg['items_table']}.{$col}";
+            }
+        }
+
+        if ($docType === 'cash_voucher') {
+            $itemFields['account_name'] = 'Akun Lawan (Kode - Nama)';
+            $itemFields['account.code'] = 'chart_of_accounts.code';
+            $itemFields['account.name'] = 'chart_of_accounts.name';
+        } else {
+            $itemFields['item_code'] = 'Kode / SKU Barang';
+            $itemFields['item_name'] = 'Nama Barang';
+            $itemFields['qty'] = 'Qty Terformat';
+            $itemFields['item.code'] = 'items.code';
+            $itemFields['item.name'] = 'items.name';
+            $itemFields['item.barcode'] = 'items.barcode';
+            $itemFields['unit.symbol'] = 'units.symbol';
+        }
+
+        return [
+            'table' => $cfg['table'],
+            'items_table' => $cfg['items_table'],
+            'relations' => $cfg['relations'],
+            'item_fields' => $itemFields,
+        ];
+    }
+
+    /**
+     * Build dynamic field catalog directly from database table schema + relations.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function variableCatalog(string $docType = 'sales_invoice'): array
+    {
+        $cfg = self::DOCS[$docType] ?? self::DOCS['sales_invoice'];
+        $catalog = [
+            'Perusahaan (settings)' => [
+                '{{company.name}}' => 'Nama Perusahaan',
+                '{{company.tagline}}' => 'Tagline Usaha',
+                '{{company.address}}' => 'Alamat Perusahaan',
+                '{{company.phone}}' => 'Telepon Perusahaan',
+                '{{company.email}}' => 'Email Perusahaan',
+                '{{company.npwp}}' => 'NPWP Perusahaan',
+                '{{company.bank_info}}' => 'Info Rekening Bank',
+                '{{company.logo_url}}' => 'URL Logo Perusahaan',
+            ],
+            'Ringkasan Dokumen (Shortcut)' => [
+                '{{doc.number}}' => 'Nomor Dokumen',
+                '{{doc.date}}' => 'Tanggal Dokumen',
+                '{{doc.due_date}}' => 'Jatuh Tempo',
+                '{{doc.status}}' => 'Status Dokumen',
+                '{{doc.subtotal}}' => 'Subtotal (Terformat)',
+                '{{doc.total_titipan}}' => 'Total Titipan (Terformat)',
+                '{{doc.tax_amount}}' => 'PPN (Terformat)',
+                '{{doc.grand_total}}' => 'Grand Total (Terformat)',
+                '{{doc.terbilang}}' => 'Terbilang Rupiah',
+                '{{doc.notes}}' => 'Catatan / Keterangan',
+                '{{doc.creator}}' => 'Dibuat Oleh',
+                '{{partner.code}}' => 'Kode Pelanggan/Supplier',
+                '{{partner.name}}' => 'Nama Pelanggan/Supplier',
+                '{{partner.address}}' => 'Alamat Rekanan',
+                '{{partner.phone}}' => 'Telepon Rekanan',
+            ],
+        ];
+
+        // Live columns from main header DB table
+        $headerCols = [];
+        if (Schema::hasTable($cfg['table'])) {
+            foreach (Schema::getColumnListing($cfg['table']) as $col) {
+                if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                    continue;
+                }
+                $headerCols["{{{$cfg['table']}.{$col}}}"] = "{$cfg['table']}.{$col}";
+            }
+        }
+        if ($headerCols !== []) {
+            $catalog["Tabel Header ({$cfg['table']})"] = $headerCols;
+        }
+
+        // Live columns from related tables (contacts, warehouses, accounts, etc.)
+        $modelInstance = new ($cfg['model'])();
+        foreach ($cfg['relations'] as $relName) {
+            if (! method_exists($modelInstance, $relName)) {
+                continue;
+            }
+            try {
+                $relTable = $modelInstance->{$relName}()->getRelated()->getTable();
+                if (! Schema::hasTable($relTable)) {
+                    continue;
+                }
+                $relCols = [];
+                foreach (Schema::getColumnListing($relTable) as $col) {
+                    if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                        continue;
+                    }
+                    $relCols["{{{$relName}.{$col}}}"] = "{$relTable}.{$col}";
+                }
+                if ($relCols !== []) {
+                    $catalog["Relasi {$relName} ({$relTable})"] = $relCols;
+                }
+            } catch (\Throwable) {
+                // Skip non-standard relation
+            }
+        }
+
+        return $catalog;
     }
 
     /**
@@ -105,17 +285,10 @@ class PrintBuilderService
     public function defaultElements(string $docType): array
     {
         $isCash = $docType === 'cash_voucher';
-        $title = match ($docType) {
-            'sales_invoice' => 'FAKTUR PENJUALAN',
-            'purchase_invoice' => 'FAKTUR PEMBELIAN',
-            'delivery_order' => 'SURAT JALAN (DO)',
-            'goods_receipt' => 'BUKTI PENERIMAAN BARANG (GRN)',
-            'cash_voucher' => 'BUKTI VOUCHER KAS / BANK',
-            default => 'DOKUMEN',
-        };
+        $title = strtoupper(self::DOCS[$docType]['label'] ?? 'DOKUMEN');
 
         $tableCols = match ($docType) {
-            'sales_invoice' => [
+            'sales_invoice', 'sales_order' => [
                 ['label' => 'No', 'field' => 'no', 'align' => 'center', 'width' => '6%'],
                 ['label' => 'Barang', 'field' => 'item_name', 'align' => 'left', 'width' => '32%'],
                 ['label' => 'Qty', 'field' => 'qty', 'align' => 'right', 'width' => '10%'],
@@ -158,43 +331,6 @@ class PrintBuilderService
         ];
     }
 
-    /**
-     * @return array<string, array<string, string>>
-     */
-    public function variableCatalog(): array
-    {
-        return [
-            'Perusahaan' => [
-                '{{company.name}}' => 'Nama Perusahaan',
-                '{{company.tagline}}' => 'Tagline Usaha',
-                '{{company.address}}' => 'Alamat Perusahaan',
-                '{{company.phone}}' => 'Telepon Perusahaan',
-                '{{company.email}}' => 'Email Perusahaan',
-                '{{company.bank_info}}' => 'Info Rekening Bank',
-                '{{company.logo_url}}' => 'URL Logo Perusahaan',
-            ],
-            'Dokumen' => [
-                '{{doc.number}}' => 'Nomor Dokumen',
-                '{{doc.date}}' => 'Tanggal Dokumen',
-                '{{doc.due_date}}' => 'Jatuh Tempo',
-                '{{doc.status}}' => 'Status Dokumen',
-                '{{doc.notes}}' => 'Catatan / Keterangan',
-                '{{doc.subtotal}}' => 'Subtotal',
-                '{{doc.total_titipan}}' => 'Total Titipan',
-                '{{doc.tax_amount}}' => 'Nominal PPN',
-                '{{doc.grand_total}}' => 'Grand Total',
-                '{{doc.terbilang}}' => 'Terbilang Rupiah',
-                '{{doc.creator}}' => 'Dibuat Oleh',
-            ],
-            'Rekanan' => [
-                '{{partner.code}}' => 'Kode Pelanggan / Supplier',
-                '{{partner.name}}' => 'Nama Pelanggan / Supplier',
-                '{{partner.address}}' => 'Alamat Rekanan',
-                '{{partner.phone}}' => 'Telepon Rekanan',
-            ],
-        ];
-    }
-
     public function findRecord(string $docType, int|string $id): Model
     {
         $cfg = self::DOCS[$docType] ?? self::DOCS['sales_invoice'];
@@ -217,19 +353,22 @@ class PrintBuilderService
     }
 
     /**
-     * Build flattened context and line rows for Print Builder preview & rendering.
+     * Build flattened context (company + doc shortcuts + live DB header & relation columns) and line rows.
      *
      * @return array{0: array<string, string>, 1: array<int, array<string, string>>}
      */
     public function buildContext(string $docType, ?Model $record): array
     {
+        $cfg = self::DOCS[$docType] ?? self::DOCS['sales_invoice'];
         $logoPath = (string) Setting::get('company_logo', 'assets/media/logos/Logosg.png');
+
         $ctx = [
             'company.name' => (string) Setting::get('company_name', 'RIZAL STORE - MYGUDANG ERP'),
             'company.tagline' => (string) Setting::get('company_tagline', 'Supplies Daging & Enterprise Logistics'),
             'company.address' => (string) Setting::get('company_address', 'Cikupa'),
             'company.phone' => (string) Setting::get('company_phone', '021-5550100'),
             'company.email' => (string) Setting::get('company_email', 'billing@mygudang.com'),
+            'company.npwp' => (string) Setting::get('company_npwp', ''),
             'company.bank_info' => (string) Setting::get('company_bank_info', ''),
             'company.logo_url' => asset($logoPath),
             'doc.number' => 'SAMPLE-0001',
@@ -254,144 +393,104 @@ class PrintBuilderService
             return [$ctx, $rows];
         }
 
-        if ($record instanceof SalesInvoice) {
-            $record->loadMissing(['customer', 'creator', 'items.item.unit']);
-            $ctx['doc.number'] = (string) $record->invoice_number;
-            $ctx['doc.date'] = $record->invoice_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.due_date'] = $record->due_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.status'] = strtoupper((string) $record->status);
-            $ctx['doc.notes'] = (string) ($record->notes ?: $ctx['company.bank_info']);
-            $ctx['doc.subtotal'] = number_format((float) $record->subtotal, 0, ',', '.');
-            $ctx['doc.total_titipan'] = number_format((float) ($record->total_titipan ?? 0), 0, ',', '.');
-            $ctx['doc.tax_amount'] = number_format((float) $record->tax_amount, 0, ',', '.');
-            $ctx['doc.grand_total'] = number_format((float) $record->grand_total, 0, ',', '.');
-            $ctx['doc.terbilang'] = NumberHelper::terbilang((float) $record->grand_total);
-            $ctx['doc.creator'] = $record->creator?->name ?? 'Admin';
-            $ctx['partner.code'] = $record->customer?->code ?? '-';
-            $ctx['partner.name'] = $record->customer?->name ?? '-';
-            $ctx['partner.address'] = $record->customer?->address ?? '-';
-            $ctx['partner.phone'] = $record->customer?->phone ?? '-';
+        // Eager-load configured relations safely
+        $validRels = array_filter($cfg['relations'], fn ($r) => method_exists($record, $r));
+        $itemRels = array_map(fn ($r) => $cfg['items_relation'].'.'.$r, $cfg['item_relations']);
+        $record->loadMissing(array_merge($validRels, [$cfg['items_relation']], $itemRels));
 
-            foreach ($record->items as $idx => $it) {
-                $rows[] = [
-                    'no' => (string) ($idx + 1),
-                    'item_code' => $it->item?->code ?? '-',
-                    'item_name' => $it->item?->name ?? '-',
-                    'qty' => number_format((float) $it->quantity, 2, ',', '.'),
-                    'koli' => (string) ($it->koli ?: '-'),
-                    'unit_price' => number_format((float) $it->unit_price, 0, ',', '.'),
-                    'titipan' => number_format((float) ($it->titipan ?? 0), 0, ',', '.'),
-                    'subtotal' => number_format((float) $it->subtotal, 0, ',', '.'),
-                ];
+        // 1. Export ALL raw header table columns: {{table.col}}
+        foreach ($record->getAttributes() as $col => $val) {
+            if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                continue;
             }
-        } elseif ($record instanceof PurchaseInvoice) {
-            $record->loadMissing(['supplier', 'creator', 'items.item.unit']);
-            $ctx['doc.number'] = (string) $record->invoice_number;
-            $ctx['doc.date'] = $record->invoice_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.due_date'] = $record->due_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.status'] = strtoupper((string) $record->status);
-            $ctx['doc.notes'] = (string) ($record->notes ?: '-');
-            $ctx['doc.subtotal'] = number_format((float) $record->subtotal, 0, ',', '.');
-            $ctx['doc.tax_amount'] = number_format((float) $record->tax_amount, 0, ',', '.');
-            $ctx['doc.grand_total'] = number_format((float) $record->grand_total, 0, ',', '.');
-            $ctx['doc.terbilang'] = NumberHelper::terbilang((float) $record->grand_total);
-            $ctx['doc.creator'] = $record->creator?->name ?? 'Admin';
-            $ctx['partner.code'] = $record->supplier?->code ?? '-';
-            $ctx['partner.name'] = $record->supplier?->name ?? '-';
-            $ctx['partner.address'] = $record->supplier?->address ?? '-';
-            $ctx['partner.phone'] = $record->supplier?->phone ?? '-';
+            $ctx["{$cfg['table']}.{$col}"] = $this->formatScalar($col, $val);
+        }
 
-            foreach ($record->items as $idx => $it) {
-                $rows[] = [
-                    'no' => (string) ($idx + 1),
-                    'item_code' => $it->item?->code ?? '-',
-                    'item_name' => $it->item?->name ?? '-',
-                    'qty' => number_format((float) $it->quantity, 2, ',', '.'),
-                    'koli' => (string) ($it->koli ?: '-'),
-                    'unit_price' => number_format((float) $it->unit_price, 0, ',', '.'),
-                    'subtotal' => number_format((float) $it->subtotal, 0, ',', '.'),
-                ];
-            }
-        } elseif ($record instanceof DeliveryOrder) {
-            $record->loadMissing(['customer', 'creator', 'items.item.unit']);
-            $ctx['doc.number'] = (string) $record->do_number;
-            $ctx['doc.date'] = $record->delivery_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.status'] = strtoupper((string) $record->status);
-            $ctx['doc.notes'] = (string) ($record->notes ?: '-');
-            $ctx['doc.creator'] = $record->creator?->name ?? 'Admin';
-            $ctx['partner.code'] = $record->customer?->code ?? '-';
-            $ctx['partner.name'] = $record->customer?->name ?? '-';
-            $ctx['partner.address'] = $record->customer?->address ?? '-';
-            $ctx['partner.phone'] = $record->customer?->phone ?? '-';
-
-            foreach ($record->items as $idx => $it) {
-                $rows[] = [
-                    'no' => (string) ($idx + 1),
-                    'item_code' => $it->item?->code ?? '-',
-                    'item_name' => $it->item?->name ?? '-',
-                    'qty' => number_format((float) $it->quantity, 2, ',', '.'),
-                    'koli' => (string) ($it->koli ?: '-'),
-                    'subtotal' => '-',
-                ];
-            }
-        } elseif ($record instanceof GoodsReceipt) {
-            $record->loadMissing(['supplier', 'creator', 'items.item.unit']);
-            $ctx['doc.number'] = (string) $record->grn_number;
-            $ctx['doc.date'] = $record->receipt_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.status'] = strtoupper((string) $record->status);
-            $ctx['doc.notes'] = (string) ($record->notes ?: '-');
-            $ctx['doc.creator'] = $record->creator?->name ?? 'Admin';
-            $ctx['partner.code'] = $record->supplier?->code ?? '-';
-            $ctx['partner.name'] = $record->supplier?->name ?? '-';
-            $ctx['partner.address'] = $record->supplier?->address ?? '-';
-            $ctx['partner.phone'] = $record->supplier?->phone ?? '-';
-
-            $total = 0.0;
-            foreach ($record->items as $idx => $it) {
-                $line = round((float) $it->quantity * (float) $it->unit_cost, 2);
-                $total += $line;
-                $rows[] = [
-                    'no' => (string) ($idx + 1),
-                    'item_code' => $it->item?->code ?? '-',
-                    'item_name' => $it->item?->name ?? '-',
-                    'qty' => number_format((float) $it->quantity, 2, ',', '.'),
-                    'koli' => (string) ($it->koli ?: '-'),
-                    'subtotal' => number_format($line, 0, ',', '.'),
-                ];
-            }
-            $ctx['doc.grand_total'] = number_format($total, 0, ',', '.');
-            $ctx['doc.terbilang'] = NumberHelper::terbilang($total);
-        } elseif ($record instanceof CashTransaction) {
-            $record->loadMissing(['account', 'targetAccount', 'contact', 'creator', 'items.account']);
-            $total = (float) ($record->total_amount ?: $record->items->sum('amount'));
-            $ctx['doc.number'] = (string) $record->transaction_number;
-            $ctx['doc.date'] = $record->transaction_date?->format('d/m/Y') ?? '-';
-            $ctx['doc.status'] = strtoupper((string) ($record->status ?: 'POSTED'));
-            $ctx['doc.notes'] = (string) ($record->description ?: '-');
-            $ctx['doc.grand_total'] = number_format($total, 0, ',', '.');
-            $ctx['doc.terbilang'] = NumberHelper::terbilang($total);
-            $ctx['doc.creator'] = $record->creator?->name ?? 'Kasir';
-            $ctx['partner.code'] = $record->contact?->code ?? '-';
-            $ctx['partner.name'] = $record->contact?->name ?? '-';
-            $ctx['partner.address'] = $record->contact?->address ?? '-';
-            $ctx['partner.phone'] = $record->contact?->phone ?? '-';
-
-            if ($record->items->isNotEmpty()) {
-                foreach ($record->items as $idx => $it) {
-                    $rows[] = [
-                        'no' => (string) ($idx + 1),
-                        'account_name' => ($it->account?->code ?? '').' - '.($it->account?->name ?? '-'),
-                        'notes' => (string) ($it->notes ?: ($record->description ?: '-')),
-                        'amount' => number_format((float) $it->amount, 0, ',', '.'),
-                    ];
+        // 2. Export ALL related table columns: {{relation.col}}
+        foreach ($validRels as $relName) {
+            $relObj = $record->{$relName};
+            if ($relObj instanceof Model) {
+                foreach ($relObj->getAttributes() as $col => $val) {
+                    if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                        continue;
+                    }
+                    $ctx["{$relName}.{$col}"] = $this->formatScalar($col, $val);
                 }
-            } else {
-                $rows[] = [
-                    'no' => '1',
-                    'account_name' => ($record->targetAccount?->code ?? '').' - '.($record->targetAccount?->name ?? 'Transfer Kas/Bank'),
-                    'notes' => (string) ($record->description ?: 'Transfer internal'),
-                    'amount' => number_format($total, 0, ',', '.'),
-                ];
+            }
+        }
+
+        // 3. Populate friendly doc.* & partner.* shortcuts
+        $partner = $record->customer ?? $record->supplier ?? $record->contact ?? null;
+        $ctx['doc.number'] = (string) ($record->{$cfg['doc_no']} ?? '#'.$record->id);
+        $rawDate = $record->invoice_date ?? $record->order_date ?? $record->delivery_date ?? $record->receipt_date ?? $record->transaction_date ?? null;
+        $ctx['doc.date'] = $rawDate ? Carbon::parse($rawDate)->format('d/m/Y') : '-';
+        $ctx['doc.due_date'] = ! empty($record->due_date) ? Carbon::parse($record->due_date)->format('d/m/Y') : '-';
+        $ctx['doc.status'] = strtoupper((string) ($record->status ?? 'POSTED'));
+        $ctx['doc.notes'] = (string) ($record->notes ?? $record->description ?? $ctx['company.bank_info'] ?: '-');
+        $ctx['doc.subtotal'] = number_format((float) ($record->subtotal ?? 0), 0, ',', '.');
+        $ctx['doc.total_titipan'] = number_format((float) ($record->total_titipan ?? 0), 0, ',', '.');
+        $ctx['doc.tax_amount'] = number_format((float) ($record->tax_amount ?? 0), 0, ',', '.');
+        $grand = (float) ($record->grand_total ?? $record->total_amount ?? 0);
+        $ctx['doc.grand_total'] = number_format($grand, 0, ',', '.');
+        $ctx['doc.terbilang'] = NumberHelper::terbilang($grand);
+        $ctx['doc.creator'] = $record->creator?->name ?? $record->createdBy?->name ?? 'Admin';
+        $ctx['partner.code'] = $partner?->code ?? '-';
+        $ctx['partner.name'] = $partner?->name ?? '-';
+        $ctx['partner.address'] = $partner?->address ?? '-';
+        $ctx['partner.phone'] = $partner?->phone ?? '-';
+
+        // 4. Build line item rows with BOTH raw DB columns and formatted aliases
+        $items = $record->{$cfg['items_relation']} ?? collect();
+        if ($record instanceof CashTransaction && $items->isEmpty()) {
+            $rows[] = [
+                'no' => '1',
+                'account_name' => ($record->targetAccount?->code ?? '').' - '.($record->targetAccount?->name ?? 'Transfer Kas/Bank'),
+                'account.code' => $record->targetAccount?->code ?? '-',
+                'account.name' => $record->targetAccount?->name ?? 'Transfer Kas/Bank',
+                'notes' => (string) ($record->description ?: 'Transfer internal'),
+                'amount' => number_format($grand, 0, ',', '.'),
+            ];
+        } else {
+            $computedTotal = 0.0;
+            foreach ($items as $idx => $it) {
+                $row = ['no' => (string) ($idx + 1)];
+                foreach ($it->getAttributes() as $col => $val) {
+                    if (in_array($col, self::HIDDEN_COLUMNS, true)) {
+                        continue;
+                    }
+                    $row[$col] = $this->formatScalar($col, $val);
+                }
+
+                if ($record instanceof CashTransaction) {
+                    $row['account_name'] = ($it->account?->code ?? '').' - '.($it->account?->name ?? '-');
+                    $row['account.code'] = $it->account?->code ?? '-';
+                    $row['account.name'] = $it->account?->name ?? '-';
+                    $row['notes'] = (string) ($it->notes ?: ($record->description ?: '-'));
+                    $row['amount'] = number_format((float) ($it->amount ?? 0), 0, ',', '.');
+                } else {
+                    $row['item_code'] = $it->item?->code ?? '-';
+                    $row['item_name'] = $it->item?->name ?? '-';
+                    $row['item.code'] = $it->item?->code ?? '-';
+                    $row['item.name'] = $it->item?->name ?? '-';
+                    $row['item.barcode'] = $it->item?->barcode ?? '-';
+                    $row['unit.symbol'] = $it->item?->unit?->symbol ?? '-';
+                    $row['qty'] = number_format((float) ($it->quantity ?? 0), 2, ',', '.');
+                    $row['koli'] = (string) ($it->koli ?: '-');
+                    $row['unit_price'] = number_format((float) ($it->unit_price ?? $it->unit_cost ?? 0), 0, ',', '.');
+                    $row['titipan'] = number_format((float) ($it->titipan ?? 0), 0, ',', '.');
+                    $lineTotal = isset($it->subtotal)
+                        ? (float) $it->subtotal
+                        : round((float) ($it->quantity ?? 0) * (float) ($it->unit_cost ?? $it->unit_price ?? 0), 2);
+                    $computedTotal += $lineTotal;
+                    $row['subtotal'] = number_format($lineTotal, 0, ',', '.');
+                }
+
+                $rows[] = $row;
+            }
+
+            if ($grand <= 0 && $computedTotal > 0) {
+                $ctx['doc.grand_total'] = number_format($computedTotal, 0, ',', '.');
+                $ctx['doc.terbilang'] = NumberHelper::terbilang($computedTotal);
             }
         }
 
@@ -408,5 +507,27 @@ class PrintBuilderService
         return (string) preg_replace_callback('/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/', static function (array $m) use ($ctx): string {
             return $ctx[$m[1]] ?? '';
         }, $template);
+    }
+
+    private function formatScalar(string $col, mixed $val): string
+    {
+        if ($val === null) {
+            return '-';
+        }
+        if (is_bool($val)) {
+            return $val ? 'Ya' : 'Tidak';
+        }
+        if (preg_match('/(price|amount|total|cost|titipan|subtotal|balance)/i', $col) && is_numeric($val)) {
+            return number_format((float) $val, 0, ',', '.');
+        }
+        if (preg_match('/_date$/i', $col) && is_string($val) && $val !== '') {
+            try {
+                return Carbon::parse($val)->format('d/m/Y');
+            } catch (\Throwable) {
+                return $val;
+            }
+        }
+
+        return (string) $val;
     }
 }

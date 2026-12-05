@@ -150,12 +150,25 @@
                     </div>
                     <div class="d-flex gap-1 mt-3 flex-wrap">
                         <button type="button" class="btn btn-xs btn-light-primary fw-bold" onclick="addElement('text')">+ Teks</button>
+                        <button type="button" class="btn btn-xs btn-light-dark fw-bold" onclick="addElement('table')">+ Tabel</button>
                         <button type="button" class="btn btn-xs btn-light-info fw-bold" onclick="addElement('line')">+ Garis</button>
                         <button type="button" class="btn btn-xs btn-light-success fw-bold" onclick="addElement('image')">+ Logo</button>
                         <form method="POST" action="{{ route('print-builder.reset-default', $layout->id) }}" class="d-inline" onsubmit="return confirm('Reset layout ini ke standar?')">
                             @csrf
                             <button type="submit" class="btn btn-xs btn-light-warning fw-bold">Reset</button>
                         </form>
+                    </div>
+                </div>
+
+                <!-- Database Table & Query Binding Info -->
+                <div class="p-3 rounded-3 bg-light-primary border border-primary border-dashed mb-4">
+                    <div class="fw-bold fs-8 text-primary mb-1">
+                        <i class="ki-outline ki-data fs-6 me-1"></i>Sumber Tabel &amp; Query Terhubung
+                    </div>
+                    <div class="fs-9 text-gray-800">
+                        <div><strong>Header:</strong> <code>{{ $schemaMeta['table'] }}</code></div>
+                        <div><strong>Detail Baris:</strong> <code>{{ $schemaMeta['items_table'] }}</code></div>
+                        <div><strong>Relasi:</strong> <code>{{ implode(', ', $schemaMeta['relations']) }}</code></div>
                     </div>
                 </div>
 
@@ -175,9 +188,9 @@
                     @endif
                 </div>
 
-                <!-- Variable Catalog -->
-                <div class="p-3 rounded-3 bg-light border">
-                    <div class="fw-bold fs-7 mb-2 text-gray-900">Variabel (Klik untuk Sisipkan)</div>
+                <!-- Variable Catalog (Live DB Schema) -->
+                <div class="p-3 rounded-3 bg-light border" style="max-height: 360px; overflow-y: auto;">
+                    <div class="fw-bold fs-7 mb-2 text-gray-900">Katalog Field Database (Klik Sisipkan)</div>
                     @foreach($catalog as $group => $vars)
                         <div class="fs-9 fw-bold text-muted text-uppercase mt-2 mb-1">{{ $group }}</div>
                         <div>
@@ -228,6 +241,13 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="mb-2 d-none" id="propTableColsWrap">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label fs-8 mb-0">Kolom Tabel (<code>{{ $schemaMeta['items_table'] }}</code>)</label>
+                                <button type="button" class="btn btn-xs btn-light-primary fw-bold py-0 px-2" onclick="addTableColumn()">+ Kolom</button>
+                            </div>
+                            <div id="propTableColsList" class="d-flex flex-column gap-2" style="max-height: 260px; overflow-y: auto;"></div>
+                        </div>
                         <button type="button" class="btn btn-xs btn-light-danger w-100 fw-bold mt-2" onclick="deleteSelectedElement()">
                             <i class="ki-outline ki-trash fs-6 me-1"></i> Hapus Elemen
                         </button>
@@ -242,6 +262,7 @@
 @section('scripts')
 <script>
 const MM_TO_PX = 2.8;
+const ITEM_FIELDS = @json($schemaMeta['item_fields'] ?? []);
 let elements = @json($layout->elements ?? []);
 let selectedId = null;
 let sampleCtx = {};
@@ -357,10 +378,67 @@ function syncInspector() {
     document.getElementById('propH').value = el.h;
     document.getElementById('propContentWrap').classList.toggle('d-none', el.type !== 'text');
     document.getElementById('propFontWrap').classList.toggle('d-none', el.type !== 'text' && el.type !== 'table');
+    document.getElementById('propTableColsWrap').classList.toggle('d-none', el.type !== 'table');
     if (el.type === 'text') document.getElementById('propContent').value = el.content || '';
+    if (el.type === 'table') renderTableColumnsEditor(el);
     document.getElementById('propFontSize').value = el.fontSize || 9.5;
     document.getElementById('propFontWeight').value = el.fontWeight || 'normal';
     document.getElementById('propAlign').value = el.align || 'left';
+}
+
+function renderTableColumnsEditor(el) {
+    const list = document.getElementById('propTableColsList');
+    list.innerHTML = '';
+    el.columns = el.columns || [];
+    el.columns.forEach((col, idx) => {
+        const box = document.createElement('div');
+        box.className = 'p-2 bg-white rounded border';
+        let fieldOptions = '';
+        Object.entries(ITEM_FIELDS).forEach(([k, v]) => {
+            fieldOptions += `<option value="${k}" ${col.field === k ? 'selected' : ''}>${k} (${v})</option>`;
+        });
+        box.innerHTML = `
+            <div class="d-flex gap-1 mb-1">
+                <input type="text" class="form-control form-control-sm" value="${col.label || ''}" placeholder="Label" oninput="updateTableCol(${idx}, 'label', this.value)" />
+                <input type="text" class="form-control form-control-sm" style="width:62px;" value="${col.width || '15%'}" placeholder="15%" oninput="updateTableCol(${idx}, 'width', this.value)" />
+                <button type="button" class="btn btn-xs btn-light-danger px-2" onclick="removeTableCol(${idx})">&times;</button>
+            </div>
+            <div class="d-flex gap-1">
+                <select class="form-select form-select-sm" onchange="updateTableCol(${idx}, 'field', this.value)">${fieldOptions}</select>
+                <select class="form-select form-select-sm" style="width:76px;" onchange="updateTableCol(${idx}, 'align', this.value)">
+                    <option value="left" ${col.align === 'left' ? 'selected' : ''}>Kiri</option>
+                    <option value="center" ${col.align === 'center' ? 'selected' : ''}>Tengah</option>
+                    <option value="right" ${col.align === 'right' ? 'selected' : ''}>Kanan</option>
+                </select>
+            </div>
+        `;
+        list.appendChild(box);
+    });
+}
+
+function addTableColumn() {
+    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    if (!el) return;
+    const firstKey = Object.keys(ITEM_FIELDS)[0] || 'no';
+    el.columns = el.columns || [];
+    el.columns.push({ label: 'Kolom Baru', field: firstKey, align: 'left', width: '15%' });
+    renderTableColumnsEditor(el);
+    renderCanvas();
+}
+
+function updateTableCol(idx, key, val) {
+    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    if (!el || !el.columns || !el.columns[idx]) return;
+    el.columns[idx][key] = val;
+    renderCanvas();
+}
+
+function removeTableCol(idx) {
+    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    if (!el || !el.columns) return;
+    el.columns.splice(idx, 1);
+    renderTableColumnsEditor(el);
+    renderCanvas();
 }
 
 function updateSelectedProp(key, val) {
@@ -374,6 +452,11 @@ function addElement(type) {
     const id = 'el_' + Date.now();
     const base = { id, type, x: 5, y: 20, w: type === 'image' ? 16 : 60, h: type === 'line' ? 1 : (type === 'image' ? 16 : 8) };
     if (type === 'text') Object.assign(base, { content: 'Teks Baru', fontSize: 10, fontWeight: 'normal', align: 'left', color: '#0f172a' });
+    if (type === 'table') Object.assign(base, { w: 196, h: 45, fontSize: 9, columns: [
+        { label: 'No', field: 'no', align: 'center', width: '8%' },
+        { label: 'Deskripsi', field: Object.keys(ITEM_FIELDS)[1] || 'no', align: 'left', width: '62%' },
+        { label: 'Total', field: 'subtotal', align: 'right', width: '30%' }
+    ]});
     if (type === 'image') Object.assign(base, { src: '@{{company.logo_url}}' });
     if (type === 'line') Object.assign(base, { w: 190, color: '#0f172a' });
     elements.push(base);
