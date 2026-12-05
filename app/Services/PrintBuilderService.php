@@ -498,6 +498,87 @@ class PrintBuilderService
     }
 
     /**
+     * Build 3-level nested groups (Loop 1 Induk -> Loop 2 Sub-Grup -> Loop 3 Item Detail)
+     * for Crystal-Report style nested_loop elements.
+     *
+     * @param  array<string, string>  $ctx
+     * @param  array<int, array<string, string>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildNestedGroups(string $docType, ?Model $record, array $ctx, array $rows): array
+    {
+        $lv1 = [
+            'number' => $ctx['doc.number'] ?? '-',
+            'date' => $ctx['doc.date'] ?? '-',
+            'partner' => $ctx['partner.name'] ?? '-',
+            'grand_total' => $ctx['doc.grand_total'] ?? '0',
+            'total_titipan' => $ctx['doc.total_titipan'] ?? '0',
+            'status' => $ctx['doc.status'] ?? '-',
+        ];
+
+        $cfg = self::DOCS[$docType] ?? self::DOCS['sales_invoice'];
+        $items = $record ? ($record->{$cfg['items_relation']} ?? collect()) : collect();
+
+        $grouped = [];
+        foreach ($rows as $idx => $row) {
+            $itemModel = $items[$idx] ?? null;
+            if ($docType === 'cash_voucher') {
+                $groupKey = $row['account_name'] ?? 'Umum';
+            } else {
+                $catName = $itemModel?->item?->category?->name;
+                $doNo = $record?->deliveryOrder?->do_number ?? $record?->goodsReceipt?->grn_number ?? null;
+                $groupKey = $catName ?: ($doNo ? "Dokumen {$doNo}" : 'Rincian Barang');
+            }
+
+            if (! isset($grouped[$groupKey])) {
+                $grouped[$groupKey] = [
+                    'group_label' => $groupKey,
+                    'count' => 0,
+                    'qty_raw' => 0.0,
+                    'subtotal_raw' => 0.0,
+                    'items' => [],
+                ];
+            }
+
+            $grouped[$groupKey]['items'][] = $row;
+            $grouped[$groupKey]['count']++;
+            $grouped[$groupKey]['qty_raw'] += (float) ($itemModel?->quantity ?? 0);
+            $rawSub = isset($itemModel?->subtotal)
+                ? (float) $itemModel->subtotal
+                : (isset($itemModel?->amount) ? (float) $itemModel->amount : round((float) ($itemModel?->quantity ?? 0) * (float) ($itemModel?->unit_cost ?? $itemModel?->unit_price ?? 0), 2));
+            $grouped[$groupKey]['subtotal_raw'] += $rawSub;
+        }
+
+        $children = [];
+        foreach ($grouped as $g) {
+            $children[] = [
+                'group_label' => $g['group_label'],
+                'count' => (string) $g['count'],
+                'group_qty' => number_format($g['qty_raw'], 2, ',', '.'),
+                'group_subtotal' => number_format($g['subtotal_raw'], 0, ',', '.'),
+                'items' => $g['items'],
+            ];
+        }
+
+        if ($children === []) {
+            $children[] = [
+                'group_label' => 'Rincian Utama',
+                'count' => '0',
+                'group_qty' => '0,00',
+                'group_subtotal' => '0',
+                'items' => [],
+            ];
+        }
+
+        return [
+            [
+                'lv1' => $lv1,
+                'children' => $children,
+            ],
+        ];
+    }
+
+    /**
      * Replace {{key}} placeholders safely.
      *
      * @param  array<string, string>  $ctx

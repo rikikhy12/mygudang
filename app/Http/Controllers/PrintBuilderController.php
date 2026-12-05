@@ -75,11 +75,13 @@ class PrintBuilderController extends Controller implements HasMiddleware
             : $cfg['model']::latest('id')->first();
 
         [$ctx, $rows] = $this->builder->buildContext($docType, $record);
+        $nestedGroups = $this->builder->buildNestedGroups($docType, $record, $ctx, $rows);
 
         return response()->json([
             'id' => $record?->id,
             'ctx' => $ctx,
             'rows' => array_slice($rows, 0, 12),
+            'nested_groups' => $nestedGroups,
         ]);
     }
 
@@ -193,11 +195,13 @@ class PrintBuilderController extends Controller implements HasMiddleware
             : (PrintLayout::activeFor($docType) ?? new PrintLayout($this->builder->defaultLayoutAttributes($docType)));
 
         [$ctx, $rows] = $this->builder->buildContext($docType, $record);
+        $nestedGroups = $this->builder->buildNestedGroups($docType, $record, $ctx, $rows);
 
         return view('print_builder.render', [
             'layout' => $layout,
             'ctx' => $ctx,
             'rows' => $rows,
+            'nestedGroups' => $nestedGroups,
             'builder' => $this->builder,
             'docType' => $docType,
             'docNo' => $ctx['doc.number'] ?? ('#'.$id),

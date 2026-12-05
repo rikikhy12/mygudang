@@ -109,6 +109,70 @@
                 <div class="pb-item" style="left: {{ $left }}mm; top: {{ $top }}mm; width: {{ $w }}mm; height: {{ $h }}mm;">
                     <img src="{{ $imgSrc }}" alt="Logo" style="width: 100%; height: 100%; object-fit: contain;" />
                 </div>
+            @elseif($type === 'nested_loop')
+                @php
+                    $cols = $el['columns'] ?? [];
+                    $colSpan = max(1, count($cols));
+                @endphp
+                <div class="pb-item" style="left: {{ $left }}mm; top: {{ $top }}mm; width: {{ $w }}mm; max-height: {{ $h }}mm; font-size: {{ $el['fontSize'] ?? 8.5 }}px;">
+                    <table class="pb-table">
+                        <thead>
+                            <tr>
+                                @foreach($cols as $col)
+                                    <th style="text-align: {{ $col['align'] ?? 'left' }}; width: {{ $col['width'] ?? 'auto' }};">{{ $col['label'] ?? '' }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach(($nestedGroups ?? []) as $grp)
+                                @php
+                                    $lv1Ctx = $ctx;
+                                    foreach (($grp['lv1'] ?? []) as $k => $v) {
+                                        $lv1Ctx['lv1.'.$k] = (string) $v;
+                                    }
+                                @endphp
+                                @if(! empty($el['lv1_header']))
+                                    <tr>
+                                        <td colspan="{{ $colSpan }}" style="background: #dbeafe; color: #1e3a8a; font-weight: 700;">
+                                            {{ $builder->interpolate((string) $el['lv1_header'], $lv1Ctx) }}
+                                        </td>
+                                    </tr>
+                                @endif
+                                @foreach(($grp['children'] ?? []) as $child)
+                                    @php
+                                        $lv2Ctx = $lv1Ctx;
+                                        foreach ($child as $k => $v) {
+                                            if ($k !== 'items') {
+                                                $lv2Ctx['lv2.'.$k] = (string) $v;
+                                            }
+                                        }
+                                    @endphp
+                                    @if(! empty($el['lv2_header']))
+                                        <tr>
+                                            <td colspan="{{ $colSpan }}" style="background: #f1f5f9; font-weight: 700;">
+                                                {{ $builder->interpolate((string) $el['lv2_header'], $lv2Ctx) }}
+                                            </td>
+                                        </tr>
+                                    @endif
+                                    @foreach(($child['items'] ?? []) as $row)
+                                        <tr>
+                                            @foreach($cols as $col)
+                                                <td style="text-align: {{ $col['align'] ?? 'left' }};">{{ $row[$col['field'] ?? ''] ?? '-' }}</td>
+                                            @endforeach
+                                        </tr>
+                                    @endforeach
+                                    @if(! empty($el['lv2_footer']))
+                                        <tr>
+                                            <td colspan="{{ $colSpan }}" style="background: #f8fafc; font-weight: 700; text-align: right;">
+                                                {{ $builder->interpolate((string) $el['lv2_footer'], $lv2Ctx) }}
+                                            </td>
+                                        </tr>
+                                    @endif
+                                @endforeach
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             @elseif($type === 'table')
                 <div class="pb-item" style="left: {{ $left }}mm; top: {{ $top }}mm; width: {{ $w }}mm; max-height: {{ $h }}mm; font-size: {{ $el['fontSize'] ?? 9 }}px;">
                     <table class="pb-table">

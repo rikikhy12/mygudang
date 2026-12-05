@@ -150,7 +150,8 @@
                     </div>
                     <div class="d-flex gap-1 mt-3 flex-wrap">
                         <button type="button" class="btn btn-xs btn-light-primary fw-bold" onclick="addElement('text')">+ Teks</button>
-                        <button type="button" class="btn btn-xs btn-light-dark fw-bold" onclick="addElement('table')">+ Tabel</button>
+                        <button type="button" class="btn btn-xs btn-primary fw-bold" onclick="addElement('table')">+ Tabel</button>
+                        <button type="button" class="btn btn-xs btn-light-danger fw-bold" onclick="addElement('nested_loop')" title="Looping 3 tingkat: Induk -> Sub-Grup -> Item Detail">+ Nested Loop</button>
                         <button type="button" class="btn btn-xs btn-light-info fw-bold" onclick="addElement('line')">+ Garis</button>
                         <button type="button" class="btn btn-xs btn-light-success fw-bold" onclick="addElement('image')">+ Logo</button>
                         <form method="POST" action="{{ route('print-builder.reset-default', $layout->id) }}" class="d-inline" onsubmit="return confirm('Reset layout ini ke standar?')">
@@ -241,6 +242,21 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="mb-2 d-none" id="propNestedWrap">
+                            <div class="fw-bold fs-8 text-danger mb-1">Pengaturan Looping di Dalam Looping</div>
+                            <div class="mb-1">
+                                <label class="form-label fs-9 mb-0">Header Loop 1 (Induk)</label>
+                                <input type="text" id="propLv1Hdr" class="form-control form-control-sm" oninput="updateSelectedProp('lv1_header', this.value)" />
+                            </div>
+                            <div class="mb-1">
+                                <label class="form-label fs-9 mb-0">Header Loop 2 (Sub-Grup)</label>
+                                <input type="text" id="propLv2Hdr" class="form-control form-control-sm" oninput="updateSelectedProp('lv2_header', this.value)" />
+                            </div>
+                            <div class="mb-1">
+                                <label class="form-label fs-9 mb-0">Footer Subtotal Loop 2</label>
+                                <input type="text" id="propLv2Ftr" class="form-control form-control-sm" oninput="updateSelectedProp('lv2_footer', this.value)" />
+                            </div>
+                        </div>
                         <div class="mb-2 d-none" id="propTableColsWrap">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-label fs-8 mb-0">Kolom Tabel (<code>{{ $schemaMeta['items_table'] }}</code>)</label>
@@ -267,9 +283,11 @@ let elements = @json($layout->elements ?? []);
 let selectedId = null;
 let sampleCtx = {};
 let sampleRows = [];
+let sampleNestedGroups = [];
 
-function interpolate(str) {
-    return String(str || '').replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_, k) => sampleCtx[k] ?? ('{{' + k + '}}'));
+function interpolate(str, extra = null) {
+    const merged = extra ? Object.assign({}, sampleCtx, extra) : sampleCtx;
+    return String(str || '').replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_, k) => merged[k] ?? ('{{' + k + '}}'));
 }
 
 function applyPaperPreset() {
@@ -309,6 +327,41 @@ function renderCanvas() {
             img.style.height = '100%';
             img.style.objectFit = 'contain';
             div.appendChild(img);
+        } else if (el.type === 'nested_loop') {
+            const cols = el.columns || [];
+            const colSpan = Math.max(1, cols.length);
+            let html = '<table style="width:100%;border-collapse:collapse;font-size:' + ((el.fontSize || 8.5) * 0.85) + 'px;"><thead><tr>';
+            cols.forEach(c => {
+                html += `<th style="border:1px solid #94a3b8;background:#e2e8f0;padding:2px 4px;text-align:${c.align || 'left'};width:${c.width || 'auto'}">${c.label}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+            const groups = sampleNestedGroups.length ? sampleNestedGroups : [{ lv1: { number: 'SAMPLE', partner: 'Customer', date: '-' }, children: [{ group_label: 'Grup 1', count: '1', group_subtotal: '0', items: [{}] }] }];
+            groups.forEach((g) => {
+                const lv1Map = {};
+                Object.entries(g.lv1 || {}).forEach(([k, v]) => lv1Map['lv1.' + k] = v);
+                if (el.lv1_header) {
+                    html += `<tr><td colspan="${colSpan}" style="background:#dbeafe;color:#1e3a8a;font-weight:700;padding:2px 4px;border:1px solid #93c5fd;">${interpolate(el.lv1_header, lv1Map)}</td></tr>`;
+                }
+                (g.children || []).forEach((ch) => {
+                    const lv2Map = Object.assign({}, lv1Map);
+                    Object.entries(ch).forEach(([k, v]) => { if (k !== 'items') lv2Map['lv2.' + k] = v; });
+                    if (el.lv2_header) {
+                        html += `<tr><td colspan="${colSpan}" style="background:#f1f5f9;color:#0f172a;font-weight:700;padding:2px 6px;border:1px solid #cbd5e1;">${interpolate(el.lv2_header, lv2Map)}</td></tr>`;
+                    }
+                    (ch.items || []).slice(0, 3).forEach((r) => {
+                        html += '<tr>';
+                        cols.forEach(c => {
+                            html += `<td style="border:1px solid #cbd5e1;padding:2px 4px;text-align:${c.align || 'left'}">${r[c.field] ?? '-'}</td>`;
+                        });
+                        html += '</tr>';
+                    });
+                    if (el.lv2_footer) {
+                        html += `<tr><td colspan="${colSpan}" style="background:#f8fafc;color:#334155;font-weight:700;text-align:right;padding:2px 6px;border:1px solid #cbd5e1;">${interpolate(el.lv2_footer, lv2Map)}</td></tr>`;
+                    }
+                });
+            });
+            html += '</tbody></table>';
+            div.innerHTML = html;
         } else if (el.type === 'table') {
             let html = '<table style="width:100%;border-collapse:collapse;font-size:' + ((el.fontSize || 9) * 0.85) + 'px;"><thead><tr>';
             (el.columns || []).forEach(c => {
@@ -377,10 +430,16 @@ function syncInspector() {
     document.getElementById('propW').value = el.w;
     document.getElementById('propH').value = el.h;
     document.getElementById('propContentWrap').classList.toggle('d-none', el.type !== 'text');
-    document.getElementById('propFontWrap').classList.toggle('d-none', el.type !== 'text' && el.type !== 'table');
-    document.getElementById('propTableColsWrap').classList.toggle('d-none', el.type !== 'table');
+    document.getElementById('propFontWrap').classList.toggle('d-none', el.type !== 'text' && el.type !== 'table' && el.type !== 'nested_loop');
+    document.getElementById('propNestedWrap').classList.toggle('d-none', el.type !== 'nested_loop');
+    document.getElementById('propTableColsWrap').classList.toggle('d-none', el.type !== 'table' && el.type !== 'nested_loop');
     if (el.type === 'text') document.getElementById('propContent').value = el.content || '';
-    if (el.type === 'table') renderTableColumnsEditor(el);
+    if (el.type === 'nested_loop') {
+        document.getElementById('propLv1Hdr').value = el.lv1_header || '';
+        document.getElementById('propLv2Hdr').value = el.lv2_header || '';
+        document.getElementById('propLv2Ftr').value = el.lv2_footer || '';
+    }
+    if (el.type === 'table' || el.type === 'nested_loop') renderTableColumnsEditor(el);
     document.getElementById('propFontSize').value = el.fontSize || 9.5;
     document.getElementById('propFontWeight').value = el.fontWeight || 'normal';
     document.getElementById('propAlign').value = el.align || 'left';
@@ -417,7 +476,7 @@ function renderTableColumnsEditor(el) {
 }
 
 function addTableColumn() {
-    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    const el = elements.find(x => x.id === selectedId && (x.type === 'table' || x.type === 'nested_loop'));
     if (!el) return;
     const firstKey = Object.keys(ITEM_FIELDS)[0] || 'no';
     el.columns = el.columns || [];
@@ -427,14 +486,14 @@ function addTableColumn() {
 }
 
 function updateTableCol(idx, key, val) {
-    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    const el = elements.find(x => x.id === selectedId && (x.type === 'table' || x.type === 'nested_loop'));
     if (!el || !el.columns || !el.columns[idx]) return;
     el.columns[idx][key] = val;
     renderCanvas();
 }
 
 function removeTableCol(idx) {
-    const el = elements.find(x => x.id === selectedId && x.type === 'table');
+    const el = elements.find(x => x.id === selectedId && (x.type === 'table' || x.type === 'nested_loop'));
     if (!el || !el.columns) return;
     el.columns.splice(idx, 1);
     renderTableColumnsEditor(el);
@@ -457,6 +516,22 @@ function addElement(type) {
         { label: 'Deskripsi', field: Object.keys(ITEM_FIELDS)[1] || 'no', align: 'left', width: '62%' },
         { label: 'Total', field: 'subtotal', align: 'right', width: '30%' }
     ]});
+    if (type === 'nested_loop') Object.assign(base, {
+        w: 196,
+        h: 60,
+        fontSize: 8.5,
+        lv1_header: 'Dokumen: @{{lv1.number}} — @{{lv1.partner}} (Tgl: @{{lv1.date}})',
+        lv2_header: 'Grup: @{{lv2.group_label}} (@{{lv2.count}} item)',
+        lv2_footer: 'Subtotal @{{lv2.group_label}}: Rp @{{lv2.group_subtotal}}',
+        columns: [
+            { label: 'No', field: 'no', align: 'center', width: '6%' },
+            { label: 'Barang', field: 'item_name', align: 'left', width: '34%' },
+            { label: 'Qty', field: 'qty', align: 'right', width: '12%' },
+            { label: 'Koli', field: 'koli', align: 'center', width: '10%' },
+            { label: 'Harga', field: 'unit_price', align: 'right', width: '18%' },
+            { label: 'Subtotal', field: 'subtotal', align: 'right', width: '20%' }
+        ]
+    });
     if (type === 'image') Object.assign(base, { src: '@{{company.logo_url}}' });
     if (type === 'line') Object.assign(base, { w: 190, color: '#0f172a' });
     elements.push(base);
@@ -487,6 +562,7 @@ async function loadSampleData() {
         const d = await res.json();
         sampleCtx = d.ctx || {};
         sampleRows = d.rows || [];
+        sampleNestedGroups = d.nested_groups || [];
         const testBtn = document.getElementById('btnOpenTestPrint');
         if (testBtn && d.id) {
             testBtn.href = `{{ url('/print-builder/print/'.$docType) }}/${d.id}?layout={{ $layout->id }}`;
