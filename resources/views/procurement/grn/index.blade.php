@@ -78,7 +78,7 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail GRN
                                         </a>
                                     </li>
-                                    @if($grn->invoices->count() == 0)
+                                    @if($grn->invoices->where('status', '!=', 'cancelled')->count() == 0)
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('procurement.invoices.create', ['grn_id' => $grn->id]) }}">
                                             <i class="bi bi-receipt text-primary me-2"></i> Buat Tagihan (AP)

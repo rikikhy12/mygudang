@@ -11,6 +11,7 @@ use App\Models\SalesInvoice;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class FinanceController extends Controller
 {
@@ -213,7 +214,17 @@ class FinanceController extends Controller
 
         $request->validate($rules);
 
-        DB::transaction(function () use ($request, $journalService) {
+        DB::transaction(function () use ($request, $journalService): void {
+            $invoice = null;
+            if ($request->filled('purchase_invoice_id')) {
+                $invoice = PurchaseInvoice::lockForUpdate()->findOrFail($request->purchase_invoice_id);
+                if (in_array($invoice->status, ['draft', 'cancelled'], true)) {
+                    throw ValidationException::withMessages([
+                        'purchase_invoice_id' => 'Faktur pembelian berstatus draft atau dibatalkan belum dapat dibayar sebelum dikonfirmasi.',
+                    ]);
+                }
+            }
+
             $trxNumber = 'CD-'.date('Ymd').'-'.str_pad(CashTransaction::count() + 1, 4, '0', STR_PAD_LEFT);
 
             $totalAmount = 0;
@@ -287,12 +298,11 @@ class FinanceController extends Controller
             $journalEntries = array_merge($debitEntries, $creditEntries);
 
             // If paying a purchase invoice
-            if ($request->purchase_invoice_id) {
-                $invoice = PurchaseInvoice::findOrFail($request->purchase_invoice_id);
-                $newPaid = $invoice->paid_amount + $totalAmount;
+            if ($invoice) {
+                $newPaid = (float) $invoice->paid_amount + $totalAmount;
                 $invoice->update([
                     'paid_amount' => $newPaid,
-                    'status' => $newPaid >= $invoice->grand_total ? 'paid' : 'partial',
+                    'status' => $newPaid >= (float) $invoice->grand_total ? 'paid' : 'partial',
                 ]);
             }
 

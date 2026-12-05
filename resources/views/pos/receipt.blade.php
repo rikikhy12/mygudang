@@ -75,9 +75,9 @@
         </tr>
         <tr>
             <td style="padding-left: 8px;">
-                {{ (float) $item->quantity == (int) $item->quantity ? number_format($item->quantity, 0) : number_format($item->quantity, 2, ',', '.') }} {{ $item->item->unit->symbol ?? '' }}
+                {{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }} {{ $item->item->unit->symbol ?? '' }}
                 @if($item->koli)
-                    <span style="font-size: 10px; color: #444;">({{ $item->koli }} Koli)</span>
+                    <span style="font-size: 10px; color: #444;">({{ is_numeric($item->koli) ? (fmod(round((float) $item->koli, 2), 1.0) === 0.0 ? number_format((float) $item->koli, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->koli, 2, ',', '.'), '0'), ',')) : $item->koli }} Koli)</span>
                 @endif
                 x Rp {{ number_format($item->unit_price, 0, ',', '.') }}
             </td>

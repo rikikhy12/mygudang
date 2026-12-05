@@ -8,9 +8,49 @@ use App\Models\StockLedger;
 use App\Models\WorkOrder;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class InventoryService
 {
+    /**
+     * Parse numeric koli amount (e.g. "2 Bal" => 2.0, "1.5" => 1.5, null => 0.0).
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function parseKoliValue(float|int|string|null $koli): float
+    {
+        if ($koli === null) {
+            return 0.0;
+        }
+
+        if (is_string($koli) && trim($koli) === '') {
+            return 0.0;
+        }
+
+        if (is_numeric($koli)) {
+            $value = (float) $koli;
+            if ($value < 0) {
+                throw new InvalidArgumentException('Jumlah koli tidak boleh negatif.');
+            }
+
+            return round($value, 2);
+        }
+
+        if (is_string($koli)) {
+            if (preg_match('/^\s*-/', $koli) === 1) {
+                throw new InvalidArgumentException('Jumlah koli tidak boleh negatif.');
+            }
+
+            if (preg_match('/([0-9]+(?:\.[0-9]+)?)/', $koli, $matches) === 1) {
+                return round((float) $matches[1], 2);
+            }
+
+            throw new InvalidArgumentException('Format jumlah koli tidak valid.');
+        }
+
+        return 0.0;
+    }
+
     /**
      * Record physical stock movement in Stock Ledger and update Item balance.
      */
@@ -25,7 +65,7 @@ class InventoryService
         float $unitCost,
         ?string $notes = null,
         ?string $transactionDate = null,
-        float|string|null $koli = 0
+        float|int|string|null $koli = 0
     ): StockLedger {
         $transactionDate = $transactionDate ?: date('Y-m-d');
         $item = Item::findOrFail($itemId);
@@ -44,16 +84,7 @@ class InventoryService
             $quantity = abs($quantity);
             $totalCost = round($quantity * $unitCost, 2);
 
-            // Parse numeric koli amount (e.g. "2 Bal" => 2, 5 => 5)
-            $numericKoli = 0.0;
-            if (is_numeric($koli)) {
-                $numericKoli = (float) $koli;
-            } elseif (is_string($koli) && trim($koli) !== '') {
-                if (preg_match('/([0-9]+(?:\.[0-9]+)?)/', $koli, $matches)) {
-                    $numericKoli = (float) $matches[1];
-                }
-            }
-            $koliQty = abs($numericKoli);
+            $koliQty = self::parseKoliValue($koli);
 
             if ($type === 'in') {
                 $newStock = $currentStock + $quantity;

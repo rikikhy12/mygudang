@@ -42,7 +42,7 @@
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                     <span>Sopir / Kurir / No. Pol:</span>
-                    <strong>{{ $do->driver_name ?: '-' }} ({{ $do->vehicle_no ?: '-' }})</strong>
+                    <strong>{{ $do->driver_name ?: '-' }} ({{ $do->vehicle_number ?: ($do->vehicle_no ?: '-') }})</strong>
                 </div>
             </div>
         </div>
@@ -68,7 +68,7 @@
                     <div style="font-size: 11px; color: #64748b;">Kode SKU: {{ $item->item->code }}</div>
                 </td>
                 <td class="text-center">{{ $item->item->unit ? $item->item->unit->symbol : 'PCS' }}</td>
-                <td class="text-center" style="font-weight: 800; font-size: 13px;">{{ number_format($item->quantity, 0, ',', '.') }}</td>
+                <td class="text-center" style="font-weight: 800; font-size: 13px;">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-center" style="font-weight: 800; color: #2563eb;">{{ $item->koli ?: '-' }}</td>
                 <td style="color: #475569; font-size: 11.5px;">Baik, lengkap dan tersegel pabrik</td>
             </tr>
@@ -98,7 +98,7 @@
         </div>
         <div class="sig-box">
             <div class="sig-title">Bagian Gudang (Warehouse)</div>
-            <div class="sig-name">{{ $do->createdByUser ? $do->createdByUser->name : 'Staff Logistik' }}</div>
+            <div class="sig-name">{{ $do->dispatchedBy ? $do->dispatchedBy->name : 'Staff Logistik' }}</div>
             <div class="sig-role">Petugas Pengeluaran Barang</div>
         </div>
     </div>

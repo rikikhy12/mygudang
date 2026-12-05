@@ -118,6 +118,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('invoices', [ProcurementController::class, 'invoiceIndex'])->name('invoices.index');
         Route::get('invoices/create', [ProcurementController::class, 'invoiceCreate'])->name('invoices.create');
         Route::post('invoices', [ProcurementController::class, 'invoiceStore'])->name('invoices.store');
+        Route::post('invoices/{invoice}/confirm', [ProcurementController::class, 'invoiceConfirm'])->name('invoices.confirm');
         Route::get('invoices/{invoice}', [ProcurementController::class, 'invoiceShow'])->name('invoiceShow');
         Route::get('invoices/{invoice}/show', [ProcurementController::class, 'invoiceShow'])->name('invoices.show');
         Route::get('invoices/{invoice}/print', [ProcurementController::class, 'invoicePrint'])->name('invoices.print');

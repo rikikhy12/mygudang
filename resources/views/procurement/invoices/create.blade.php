@@ -29,6 +29,20 @@
         </li>
     </ul>
 
+    @if($errors->any())
+    <div class="alert alert-danger d-flex align-items-center p-4 mb-0 rounded-3">
+        <i class="bi bi-exclamation-triangle-fill fs-2 text-danger me-3"></i>
+        <div>
+            <h5 class="mb-1 text-danger fw-bold">Gagal Menyimpan Tagihan Pembelian:</h5>
+            <ul class="mb-0 ps-3 fs-7">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    </div>
+    @endif
+
     <div class="card shadow-sm border-0">
         <div class="card-header border-bottom py-4 px-6">
             <div class="card-title d-flex flex-column align-items-start m-0">
@@ -171,7 +185,7 @@
                                 @php 
                                     $poItem = $selectedGrn->purchaseOrder ? $selectedGrn->purchaseOrder->items->where('item_id', $gItem->item_id)->first() : null;
                                     $unitPrice = $poItem ? (float) $poItem->unit_price : (float) $gItem->unit_cost;
-                                    $line = $gItem->quantity * $unitPrice; 
+                                    $line = round((float) $gItem->quantity * $unitPrice, 2); 
                                 @endphp
                                 <tr>
                                     <td class="ps-4">
@@ -244,17 +258,18 @@
                 <div class="alert alert-primary d-flex align-items-center p-4 mb-2 rounded-3 fs-7">
                     <i class="bi bi-journal-check fs-2 text-primary me-3"></i>
                     <div class="d-flex flex-column">
-                        <strong class="text-gray-800">Jurnal Otomatis Akuntansi:</strong>
+                        <strong class="text-gray-800">Jurnal Otomatis Akuntansi (Saat Konfirmasi):</strong>
                         <span class="text-gray-700">
                             @if($selectedGrn)
-                                • <strong>Debit:</strong> Akun <code>1301 - Unbilled GRN / Persediaan</code> | 
-                                • <strong>Debit:</strong> Akun <code>2003 - PPN Masukan</code> (jika ada) | 
-                                • <strong>Kredit:</strong> Akun <code>2001 - Hutang Usaha (AP)</code>
-                        @else
-                            • <strong>Debit:</strong> Akun <code>1201 - Persediaan Barang</code> (Stok bertambah otomatis & Moving Average dihitung) | 
-                            • <strong>Debit:</strong> Akun <code>2003 - PPN Masukan</code> (jika ada) | 
-                            • <strong>Kredit:</strong> Akun <code>2001 - Hutang Usaha (AP)</code>
-                        @endif
+                                &bull; <strong>Debit:</strong> Akun <code>1301 - Unbilled GRN</code> |
+                                &bull; <strong>Debit:</strong> Akun <code>1103 / 2003 - PPN Masukan</code> (jika ada) |
+                                &bull; <strong>Kredit:</strong> Akun <code>2001 - Hutang Usaha (AP)</code>
+                            @else
+                                &bull; <strong>Debit:</strong> Akun <code>1201 - Persediaan Barang</code> (Stok bertambah otomatis &amp; Moving Average dihitung) |
+                                &bull; <strong>Debit:</strong> Akun <code>1103 / 2003 - PPN Masukan</code> (jika ada) |
+                                &bull; <strong>Kredit:</strong> Akun <code>2001 - Hutang Usaha (AP)</code>
+                            @endif
+                            <br><span class="text-muted">Jika disimpan sebagai <strong>Draft</strong>, stok langsung &amp; Hutang Usaha (2001) belum dicatat hingga faktur dikonfirmasi.</span>
                         </span>
                     </div>
                 </div>
@@ -262,8 +277,11 @@
 
             <div class="card-footer bg-transparent border-top py-3 px-6 d-flex justify-content-end gap-2">
                 <a href="{{ route('procurement.invoices.index') }}" class="btn btn-sm btn-light">Batal</a>
-                <button type="submit" class="btn btn-sm btn-primary">
-                    <i class="bi bi-check-circle me-1"></i> Simpan & Posting Tagihan AP
+                <button type="submit" name="save_action" value="draft" class="btn btn-sm btn-light-warning fw-semibold">
+                    <i class="bi bi-file-earmark-text me-1"></i> Simpan sebagai Draft
+                </button>
+                <button type="submit" name="save_action" value="confirm" class="btn btn-sm btn-primary fw-semibold">
+                    <i class="bi bi-check-circle me-1"></i> Konfirmasi &amp; Catat Hutang (AP)
                 </button>
             </div>
         </form>
@@ -371,7 +389,7 @@
         document.querySelectorAll('tbody tr').forEach(tr => {
             const q = parseFloat(tr.querySelector('.qty-calc')?.value) || 0;
             const p = parseFloat(tr.querySelector('.price-calc')?.value) || 0;
-            const line = q * p;
+            const line = Math.round(q * p * 100) / 100;
             subtotal += line;
             const totalEl = tr.querySelector('.line-total');
             if (totalEl) totalEl.value = formatRupiah(line);

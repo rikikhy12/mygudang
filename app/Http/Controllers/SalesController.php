@@ -14,6 +14,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SalesReturn;
 use App\Models\SalesReturnItem;
+use App\Models\StockLedger;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
@@ -24,6 +25,139 @@ use Illuminate\Validation\ValidationException;
 
 class SalesController extends Controller
 {
+    /**
+     * Normalize optional `kg` alias to `quantity` on line items before validation.
+     */
+    private function normalizeItemQuantities(Request $request): void
+    {
+        $items = $request->input('items');
+        if (! is_array($items)) {
+            return;
+        }
+
+        $normalized = [];
+        foreach ($items as $key => $item) {
+            if (is_array($item) && (! isset($item['quantity']) || $item['quantity'] === '' || $item['quantity'] === null) && isset($item['kg']) && $item['kg'] !== '') {
+                $item['quantity'] = $item['kg'];
+            }
+            $normalized[$key] = $item;
+        }
+
+        $request->merge(['items' => $normalized]);
+    }
+
+    /**
+     * Validation rule for independent `koli` input (numeric >= 0 or string such as "2 Bal").
+     *
+     * @return array<int, mixed>
+     */
+    private function koliValidationRules(): array
+    {
+        return [
+            'nullable',
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+
+                if (! is_string($value) && ! is_numeric($value)) {
+                    $fail('Format jumlah koli tidak valid.');
+
+                    return;
+                }
+
+                try {
+                    InventoryService::parseKoliValue($value);
+                } catch (\InvalidArgumentException $e) {
+                    $fail($e->getMessage());
+                }
+            },
+        ];
+    }
+
+    /**
+     * Reverse any net active stock deductions previously recorded for a Direct Sales Invoice.
+     */
+    private function reverseDirectInvoiceStockMovements(
+        SalesInvoice $invoice,
+        InventoryService $inventoryService,
+        ?string $transactionDate = null
+    ): void {
+        if ($invoice->delivery_order_id !== null) {
+            return;
+        }
+
+        $ledgers = StockLedger::where('reference_id', $invoice->id)
+            ->whereIn('reference_type', [
+                'DIRECT_SALES_INVOICE',
+                'DIRECT_SALES_INVOICE_REVERSAL',
+                'DIRECT_SALES_INVOICE_BUNDLE',
+                'DIRECT_SALES_INVOICE_BUNDLE_REVERSAL',
+            ])
+            ->orderBy('id')
+            ->get();
+
+        if ($ledgers->isEmpty()) {
+            return;
+        }
+
+        $grouped = [];
+        foreach ($ledgers as $ledger) {
+            $baseType = str_ends_with($ledger->reference_type, '_REVERSAL')
+                ? substr($ledger->reference_type, 0, -9)
+                : $ledger->reference_type;
+            $key = "{$ledger->item_id}_{$ledger->warehouse_id}_{$baseType}";
+
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'item_id' => $ledger->item_id,
+                    'warehouse_id' => $ledger->warehouse_id,
+                    'reversal_type' => $baseType.'_REVERSAL',
+                    'net_qty' => 0.0,
+                    'net_koli' => 0.0,
+                    'unit_cost' => (float) $ledger->unit_cost,
+                ];
+            }
+
+            $sign = $ledger->type === 'out' ? 1.0 : -1.0;
+            $grouped[$key]['net_qty'] += $sign * (float) $ledger->quantity;
+            $grouped[$key]['net_koli'] += $sign * (float) ($ledger->koli ?? 0);
+            if ($ledger->type === 'out') {
+                $grouped[$key]['unit_cost'] = (float) $ledger->unit_cost;
+            }
+        }
+
+        $reversalDate = $transactionDate ?: ($invoice->invoice_date ? $invoice->invoice_date->format('Y-m-d') : date('Y-m-d'));
+
+        foreach ($grouped as $group) {
+            $netQty = round($group['net_qty'], 2);
+            $netKoli = round($group['net_koli'], 2);
+
+            if ($netQty <= 0 && $netKoli <= 0) {
+                continue;
+            }
+
+            $item = Item::find($group['item_id']);
+            if (! $item || ! $item->isPhysical()) {
+                continue;
+            }
+
+            $inventoryService->recordStockMovement(
+                $group['item_id'],
+                $group['warehouse_id'],
+                $group['reversal_type'],
+                $invoice->id,
+                $invoice->invoice_number,
+                'in',
+                max(0.0, $netQty),
+                $group['unit_cost'],
+                'Pembalikan Stok Penjualan Langsung Faktur '.$invoice->invoice_number,
+                $reversalDate,
+                max(0.0, $netKoli)
+            );
+        }
+    }
+
     // ==========================================
     // 1. SALES ORDERS (SO)
     // ==========================================
@@ -45,6 +179,8 @@ class SalesController extends Controller
 
     public function soStore(Request $request)
     {
+        $this->normalizeItemQuantities($request);
+
         $request->validate([
             'customer_id' => ['required', 'exists:contacts,id'],
             'salesperson_id' => ['nullable', 'exists:users,id'],
@@ -55,6 +191,7 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
@@ -80,10 +217,11 @@ class SalesController extends Controller
         DB::transaction(function () use ($request) {
             $soNumber = 'SO-'.date('Ymd').'-'.str_pad(SalesOrder::count() + 1, 4, '0', STR_PAD_LEFT);
 
-            $subtotal = 0;
+            $subtotal = 0.0;
             foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
             }
+            $subtotal = round($subtotal, 2);
 
             $discount = (float) ($request->discount_amount ?? 0);
             $taxRate = (float) ($request->tax_rate ?? 0);
@@ -113,14 +251,18 @@ class SalesController extends Controller
             ]);
 
             foreach ($request->items as $itemData) {
+                $qty = (float) $itemData['quantity'];
+                $unitPrice = (float) $itemData['unit_price'];
+                $lineTotal = round($qty * $unitPrice, 2);
+
                 SalesOrderItem::create([
                     'sales_order_id' => $so->id,
                     'item_id' => $itemData['item_id'],
-                    'quantity' => $itemData['quantity'],
-                    'koli' => $itemData['koli'] ?? null,
+                    'quantity' => $qty,
+                    'koli' => isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null,
                     'delivered_quantity' => 0,
-                    'unit_price' => $itemData['unit_price'],
-                    'subtotal' => $itemData['quantity'] * $itemData['unit_price'],
+                    'unit_price' => $unitPrice,
+                    'subtotal' => $lineTotal,
                     'notes' => $itemData['notes'] ?? null,
                 ]);
             }
@@ -155,6 +297,7 @@ class SalesController extends Controller
             $newSo->items()->create([
                 'item_id' => $item->item_id,
                 'quantity' => $item->quantity,
+                'koli' => $item->koli,
                 'delivered_quantity' => 0,
                 'unit_price' => $item->unit_price,
                 'subtotal' => $item->subtotal,
@@ -204,6 +347,8 @@ class SalesController extends Controller
 
     public function doStore(Request $request, InventoryService $inventoryService, JournalService $journalService)
     {
+        $this->normalizeItemQuantities($request);
+
         $request->validate([
             'sales_order_id' => ['required', 'exists:sales_orders,id'],
             'warehouse_id' => ['required', 'exists:warehouses,id'],
@@ -213,6 +358,7 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => $this->koliValidationRules(),
         ]);
 
         $so = SalesOrder::with('customer')->findOrFail($request->sales_order_id);
@@ -245,13 +391,16 @@ class SalesController extends Controller
                 $deliveredQty = (float) $itemData['quantity'];
                 $unitCost = (float) $item->purchase_price; // HPP basis
                 $totalCost = round($deliveredQty * $unitCost, 2);
+                $koliVal = array_key_exists('koli', $itemData)
+                    ? ($itemData['koli'] !== null && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null)
+                    : ($soItem ? $soItem->koli : null);
 
                 DeliveryOrderItem::create([
                     'delivery_order_id' => $do->id,
                     'sales_order_item_id' => $soItem ? $soItem->id : null,
                     'item_id' => $item->id,
                     'quantity' => $deliveredQty,
-                    'koli' => $itemData['koli'] ?? ($soItem ? $soItem->koli : null),
+                    'koli' => $koliVal,
                     'unit_cost' => $unitCost,
                     'total_cost' => $totalCost,
                 ]);
@@ -273,7 +422,7 @@ class SalesController extends Controller
                         $unitCost,
                         'Pengiriman Barang SO '.$so->so_number.' ke '.$so->customer->name,
                         $request->delivery_date,
-                        $itemData['koli'] ?? ($soItem ? $soItem->koli : null)
+                        $koliVal
                     );
 
                     $cogsAcc = $item->getEffectiveCogsAccountId() ?: (ChartOfAccount::where('code', '5001')->first()?->id ?: ChartOfAccount::where('code', '5101')->first()?->id);
@@ -365,7 +514,7 @@ class SalesController extends Controller
                     ->orWhereNull('item_type')
                     ->orWhere('item_type', 'super_product');
             })
-            ->with(['unit', 'category'])
+            ->with(['unit', 'category', 'unitConversions.unit'])
             ->get();
         $openDeliveries = DeliveryOrder::with(['salesOrder.items', 'customer', 'items.item'])
             ->whereDoesntHave('invoices')
@@ -384,6 +533,8 @@ class SalesController extends Controller
 
     public function invoiceStore(Request $request, InventoryService $inventoryService, JournalService $journalService)
     {
+        $this->normalizeItemQuantities($request);
+
         $request->validate([
             'customer_id' => ['required', 'exists:contacts,id'],
             'salesperson_id' => ['nullable', 'exists:users,id'],
@@ -395,6 +546,7 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
@@ -420,13 +572,14 @@ class SalesController extends Controller
         DB::transaction(function () use ($request, $inventoryService, $journalService) {
             $invoiceNumber = 'SINV-'.date('Ymd').'-'.str_pad(SalesInvoice::count() + 1, 4, '0', STR_PAD_LEFT);
 
-            $subtotal = 0;
+            $subtotal = 0.0;
             $revenueDebits = []; // [sales_account_id => amount]
             $cogsBreakdown = []; // [cogs_key => ['cogs_account_id' => ..., 'inventory_account_id' => ..., 'amount' => ...]]
 
             foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
             }
+            $subtotal = round($subtotal, 2);
 
             $taxRate = (float) ($request->tax_rate ?? 0);
             $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);
@@ -473,7 +626,7 @@ class SalesController extends Controller
                     'sales_invoice_id' => $invoice->id,
                     'item_id' => $item->id,
                     'quantity' => $qty,
-                    'koli' => $itemData['koli'] ?? null,
+                    'koli' => isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null,
                     'unit_price' => $price,
                     'subtotal' => $lineTotal,
                 ]);
@@ -617,8 +770,8 @@ class SalesController extends Controller
 
     public function invoiceEdit(SalesInvoice $invoice)
     {
-        if ($invoice->status === 'paid') {
-            return back()->with('error', 'Faktur yang sudah lunas tidak dapat diedit. Silakan sesuaikan via menu pembayaran/jurnal.');
+        if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+            return back()->with('error', 'Faktur yang sudah lunas atau dibatalkan tidak dapat diedit. Silakan sesuaikan via menu pembayaran/jurnal.');
         }
 
         $customers = Contact::customers()->where('is_active', true)->get();
@@ -627,14 +780,17 @@ class SalesController extends Controller
         return view('sales.invoices.edit', compact('invoice', 'customers'));
     }
 
-    public function invoiceUpdate(Request $request, SalesInvoice $invoice, JournalService $journalService)
+    public function invoiceUpdate(Request $request, SalesInvoice $invoice, InventoryService $inventoryService, JournalService $journalService)
     {
-        if ($invoice->status === 'paid') {
-            return back()->with('error', 'Faktur yang sudah lunas tidak dapat diedit.');
+        if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+            return back()->with('error', 'Faktur yang sudah lunas atau dibatalkan tidak dapat diedit.');
         }
+
+        $this->normalizeItemQuantities($request);
 
         $request->validate([
             'customer_id' => ['required', 'exists:contacts,id'],
+            'warehouse_id' => ['nullable', 'exists:warehouses,id'],
             'invoice_date' => ['required', 'date'],
             'due_date' => ['required', 'date'],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -642,17 +798,21 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
-        // Validate Minimum Margin Limit for Physical Items
+        $customer = Contact::find($request->customer_id);
+        $custMargin = $customer?->min_margin_percent;
+
+        // Validate Minimum Margin Limit for Physical Items (Services & Bundles are exempt)
         foreach ($request->items as $itemData) {
             $item = Item::with('category')->find($itemData['item_id']);
-            if ($item && $item->isPhysical()) {
-                $minPrice = $item->getMinimumSellingPrice();
+            if ($item && $item->isPhysical() && ! $item->isBundle()) {
+                $minPrice = $item->getMinimumSellingPrice($custMargin);
                 $unitPrice = (float) $itemData['unit_price'];
                 if ($minPrice > 0 && $unitPrice < $minPrice) {
-                    $margin = $item->getEffectiveMinMarginPercent();
+                    $margin = $custMargin !== null ? (float) $custMargin : $item->getEffectiveMinMarginPercent();
                     $cost = (float) $item->purchase_price;
                     throw ValidationException::withMessages([
                         'items' => "Harga jual '{$item->name}' (Rp ".number_format($unitPrice, 0, ',', '.').") berada di bawah batas minimum margin {$margin}% (Harga minimal: Rp ".number_format($minPrice, 0, ',', '.').', HPP: Rp '.number_format($cost, 0, ',', '.').').',
@@ -661,20 +821,50 @@ class SalesController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $invoice, $journalService) {
-            $subtotal = 0;
+        $subtotalCheck = 0.0;
+        foreach ($request->items as $itemData) {
+            $subtotalCheck += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+        }
+        $subtotalCheck = round($subtotalCheck, 2);
+        $taxRateCheck = (float) ($request->tax_rate ?? 0);
+        $taxAmountCheck = $taxRateCheck > 0 ? round($subtotalCheck * ($taxRateCheck / 100), 2) : (float) ($request->tax_amount ?? 0);
+        $grandTotalCheck = round($subtotalCheck + $taxAmountCheck, 2);
+
+        if ($grandTotalCheck < (float) $invoice->paid_amount) {
+            throw ValidationException::withMessages([
+                'items' => 'Total faktur baru (Rp '.number_format($grandTotalCheck, 0, ',', '.').') tidak boleh lebih kecil dari jumlah yang sudah dibayar (Rp '.number_format((float) $invoice->paid_amount, 0, ',', '.').').',
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $invoice, $customer, $inventoryService, $journalService) {
+            $isDirect = empty($invoice->delivery_order_id);
+            $priorWarehouseId = StockLedger::where('reference_id', $invoice->id)
+                ->whereIn('reference_type', ['DIRECT_SALES_INVOICE', 'DIRECT_SALES_INVOICE_BUNDLE'])
+                ->latest('id')
+                ->value('warehouse_id');
+            $warehouseId = $request->warehouse_id ?: ($priorWarehouseId ?: Warehouse::where('is_active', true)->first()?->id);
+
+            if ($isDirect) {
+                $this->reverseDirectInvoiceStockMovements($invoice, $inventoryService, $request->invoice_date);
+            }
+
+            $subtotal = 0.0;
             $revenueDebits = [];
+            $cogsBreakdown = [];
 
             // Re-create items
             $invoice->items()->delete();
 
             foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
             }
+            $subtotal = round($subtotal, 2);
 
             $taxRate = (float) ($request->tax_rate ?? 0);
             $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);
             $grandTotal = round($subtotal + $taxAmount, 2);
+            $paidAmount = (float) $invoice->paid_amount;
+            $newStatus = $paidAmount > 0 ? ($paidAmount >= $grandTotal ? 'paid' : 'partial') : 'unpaid';
 
             $invoice->update([
                 'customer_id' => $request->customer_id,
@@ -684,29 +874,98 @@ class SalesController extends Controller
                 'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
+                'status' => $newStatus,
                 'notes' => $request->notes,
             ]);
 
+            $defaultSalesAcc = ChartOfAccount::where('code', '4001')->first() ?: ChartOfAccount::where('type', 'revenue')->first();
+            $defaultCogsAcc = ChartOfAccount::where('code', '5001')->first() ?: ChartOfAccount::where('type', 'expense')->first();
+            $defaultInvAcc = ChartOfAccount::where('code', '1201')->first() ?: ChartOfAccount::where('type', 'asset')->first();
+
             foreach ($request->items as $itemData) {
-                $item = Item::with('category')->findOrFail($itemData['item_id']);
-                $lineTotal = round($itemData['quantity'] * $itemData['unit_price'], 2);
+                $item = Item::with(['category', 'boms.items.item'])->findOrFail($itemData['item_id']);
+                $qty = (float) $itemData['quantity'];
+                $price = (float) $itemData['unit_price'];
+                $lineTotal = round($qty * $price, 2);
+                $koliVal = isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null;
 
                 SalesInvoiceItem::create([
                     'sales_invoice_id' => $invoice->id,
                     'item_id' => $item->id,
-                    'quantity' => $itemData['quantity'],
-                    'koli' => $itemData['koli'] ?? null,
-                    'unit_price' => $itemData['unit_price'],
+                    'quantity' => $qty,
+                    'koli' => $koliVal,
+                    'unit_price' => $price,
                     'subtotal' => $lineTotal,
                 ]);
 
-                $salesAcc = $item->getEffectiveSalesAccountId();
-                if (! $salesAcc) {
-                    $defaultSalesAcc = ChartOfAccount::where('code', '4001')->first();
-                    $salesAcc = $defaultSalesAcc->id;
+                if ($isDirect && $warehouseId) {
+                    if ($item->isBundle()) {
+                        $bundleResult = $inventoryService->deductBundleComponents(
+                            $item,
+                            $warehouseId,
+                            $qty,
+                            'DIRECT_SALES_INVOICE_BUNDLE',
+                            $invoice->id,
+                            $invoice->invoice_number,
+                            $request->invoice_date
+                        );
+
+                        foreach ($bundleResult['components'] as $comp) {
+                            $cogsAccId = $comp['cogs_account_id'] ?: ($defaultCogsAcc ? $defaultCogsAcc->id : null);
+                            $invAccId = $comp['inventory_account_id'] ?: ($defaultInvAcc ? $defaultInvAcc->id : null);
+                            $compCost = (float) $comp['total_cost'];
+
+                            if ($cogsAccId && $invAccId && $compCost > 0) {
+                                $key = "{$cogsAccId}_{$invAccId}";
+                                if (! isset($cogsBreakdown[$key])) {
+                                    $cogsBreakdown[$key] = [
+                                        'cogs_account_id' => $cogsAccId,
+                                        'inventory_account_id' => $invAccId,
+                                        'amount' => 0.0,
+                                    ];
+                                }
+                                $cogsBreakdown[$key]['amount'] += $compCost;
+                            }
+                        }
+                    } elseif ($item->isPhysical()) {
+                        $cost = (float) $item->purchase_price;
+                        $lineCost = round($qty * $cost, 2);
+
+                        $inventoryService->recordStockMovement(
+                            $item->id,
+                            $warehouseId,
+                            'DIRECT_SALES_INVOICE',
+                            $invoice->id,
+                            $invoice->invoice_number,
+                            'out',
+                            $qty,
+                            $cost,
+                            'Penjualan Langsung Faktur AR '.$invoice->invoice_number,
+                            $request->invoice_date,
+                            $koliVal
+                        );
+
+                        $cogsAccId = $item->getEffectiveCogsAccountId() ?: ($defaultCogsAcc ? $defaultCogsAcc->id : null);
+                        $invAccId = $item->getEffectiveInventoryAccountId() ?: ($defaultInvAcc ? $defaultInvAcc->id : null);
+
+                        if ($cogsAccId && $invAccId && $lineCost > 0) {
+                            $key = "{$cogsAccId}_{$invAccId}";
+                            if (! isset($cogsBreakdown[$key])) {
+                                $cogsBreakdown[$key] = [
+                                    'cogs_account_id' => $cogsAccId,
+                                    'inventory_account_id' => $invAccId,
+                                    'amount' => 0.0,
+                                ];
+                            }
+                            $cogsBreakdown[$key]['amount'] += $lineCost;
+                        }
+                    }
                 }
 
-                $revenueDebits[$salesAcc] = ($revenueDebits[$salesAcc] ?? 0) + $lineTotal;
+                $salesAcc = $item->getEffectiveSalesAccountId() ?: ($defaultSalesAcc ? $defaultSalesAcc->id : null);
+                if ($salesAcc) {
+                    $revenueDebits[$salesAcc] = ($revenueDebits[$salesAcc] ?? 0) + $lineTotal;
+                }
             }
 
             // Update Journal
@@ -723,12 +982,15 @@ class SalesController extends Controller
             ];
 
             foreach ($revenueDebits as $accId => $amount) {
-                $journalEntries[] = [
-                    'account_id' => $accId,
-                    'type' => 'credit',
-                    'amount' => $amount,
-                    'memo' => 'Pendapatan Penjualan Faktur '.$invoice->invoice_number,
-                ];
+                $roundedAmount = round($amount, 2);
+                if ($roundedAmount > 0) {
+                    $journalEntries[] = [
+                        'account_id' => $accId,
+                        'type' => 'credit',
+                        'amount' => $roundedAmount,
+                        'memo' => 'Pendapatan Penjualan Faktur '.$invoice->invoice_number,
+                    ];
+                }
             }
 
             if ($taxAmount > 0 && $taxAccount) {
@@ -740,21 +1002,48 @@ class SalesController extends Controller
                 ];
             }
 
+            foreach ($cogsBreakdown as $cogsData) {
+                $cogsAmt = round($cogsData['amount'], 2);
+                if ($cogsAmt > 0) {
+                    $journalEntries[] = [
+                        'account_id' => $cogsData['cogs_account_id'],
+                        'type' => 'debit',
+                        'amount' => $cogsAmt,
+                        'memo' => 'HPP Penjualan Langsung Faktur '.$invoice->invoice_number,
+                    ];
+                    $journalEntries[] = [
+                        'account_id' => $cogsData['inventory_account_id'],
+                        'type' => 'credit',
+                        'amount' => $cogsAmt,
+                        'memo' => 'Persediaan Keluar Penjualan Langsung '.$invoice->invoice_number,
+                    ];
+                }
+            }
+
+            $totalDebit = round(array_sum(array_map(fn ($e) => $e['type'] === 'debit' ? (float) $e['amount'] : 0.0, $journalEntries)), 2);
+            $totalCredit = round(array_sum(array_map(fn ($e) => $e['type'] === 'credit' ? (float) $e['amount'] : 0.0, $journalEntries)), 2);
+            $customerName = $customer ? $customer->name : $invoice->customer->name;
+
             if ($invoice->journal_id && $invoice->journal) {
                 $invoice->journal->entries()->delete();
                 $invoice->journal->update([
                     'transaction_date' => $request->invoice_date,
-                    'description' => 'Faktur Penjualan '.$invoice->invoice_number.' - '.$invoice->customer->name,
+                    'description' => 'Faktur Penjualan '.$invoice->invoice_number.' - '.$customerName.($isDirect ? ' (Langsung)' : ''),
+                    'total_debit' => $totalDebit,
+                    'total_credit' => $totalCredit,
+                    'is_balanced' => abs($totalDebit - $totalCredit) <= 0.01,
                 ]);
                 foreach ($journalEntries as $entry) {
-                    $invoice->journal->entries()->create($entry);
+                    if (round((float) ($entry['amount'] ?? 0), 2) > 0) {
+                        $invoice->journal->entries()->create($entry);
+                    }
                 }
             } else {
                 $journal = $journalService->createJournal(
                     'SALES_INVOICE',
                     $invoice->id,
                     $invoice->invoice_number,
-                    'Faktur Penjualan '.$invoice->invoice_number.' - '.$invoice->customer->name,
+                    'Faktur Penjualan '.$invoice->invoice_number.' - '.$customerName.($isDirect ? ' (Langsung)' : ''),
                     $journalEntries,
                     $request->invoice_date,
                     auth()->id()
@@ -766,13 +1055,16 @@ class SalesController extends Controller
         return redirect()->route('sales.invoices.show', $invoice->id)->with('success', 'Faktur Penjualan berhasil diperbarui dan jurnal disesuaikan.');
     }
 
-    public function invoiceDestroy(SalesInvoice $invoice)
+    public function invoiceDestroy(SalesInvoice $invoice, InventoryService $inventoryService)
     {
         if ($invoice->status === 'paid' || $invoice->paid_amount > 0) {
             return back()->with('error', 'Faktur yang sudah memiliki pembayaran tidak dapat dihapus.');
         }
 
-        DB::transaction(function () use ($invoice) {
+        DB::transaction(function () use ($invoice, $inventoryService) {
+            if ($invoice->delivery_order_id === null) {
+                $this->reverseDirectInvoiceStockMovements($invoice, $inventoryService);
+            }
             if ($invoice->journal) {
                 $invoice->journal->entries()->delete();
                 $invoice->journal->delete();
@@ -800,7 +1092,7 @@ class SalesController extends Controller
 
     public function doPrint(DeliveryOrder $do)
     {
-        $do->load(['customer', 'salesOrder', 'warehouse', 'createdByUser', 'items.item.unit']);
+        $do->load(['customer', 'salesOrder', 'warehouse', 'dispatchedBy', 'items.item.unit']);
 
         return view('sales.do.print', compact('do'));
     }
@@ -856,6 +1148,8 @@ class SalesController extends Controller
 
     public function returnStore(Request $request, InventoryService $inventoryService, JournalService $journalService)
     {
+        $this->normalizeItemQuantities($request);
+
         $request->validate([
             'customer_id' => ['required', 'exists:contacts,id'],
             'warehouse_id' => ['required', 'exists:warehouses,id'],
@@ -867,16 +1161,18 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
         $return = DB::transaction(function () use ($request, $inventoryService, $journalService) {
             $returnNo = 'SRET-'.date('Ymd').'-'.str_pad(SalesReturn::count() + 1, 4, '0', STR_PAD_LEFT);
 
-            $subtotal = 0;
+            $subtotal = 0.0;
             foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
             }
+            $subtotal = round($subtotal, 2);
 
             $taxRate = (float) ($request->tax_rate ?? 0);
             $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);

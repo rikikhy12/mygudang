@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Item;
 use App\Models\ItemCategory;
+use App\Models\PosShift;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -60,6 +62,22 @@ class PosWorkflowTest extends TestCase
 
     public function test_pos_checkout_creates_invoice_deducts_stock_and_creates_journal(): void
     {
+        $branch = Branch::firstOrCreate(
+            ['code' => 'HO'],
+            ['name' => 'Kantor Pusat', 'cash_account_id' => $this->cashAccount->id, 'is_main' => true, 'is_active' => true]
+        );
+
+        PosShift::create([
+            'branch_id' => $branch->id,
+            'user_id' => $this->admin->id,
+            'cash_account_id' => $this->cashAccount->id,
+            'shift_number' => 'SHIFT-TEST-POS-01',
+            'start_time' => now(),
+            'starting_cash' => 100000,
+            'closing_cash_expected' => 100000,
+            'status' => 'open',
+        ]);
+
         $payload = [
             'warehouse_id' => $this->warehouse->id,
             'payment_method' => 'cash',
@@ -107,7 +125,7 @@ class PosWorkflowTest extends TestCase
         $invoiceId = $response->json('invoice_id');
         $receiptResponse = $this->actingAs($this->admin)->get(route('pos.receipt', $invoiceId));
         $receiptResponse->assertStatus(200);
-        $receiptResponse->assertSee('MYCRUD ERP STORE');
+        $receiptResponse->assertSee('RIZAL STORE - MYGUDANG ERP');
         $receiptResponse->assertSee('Produk Kasir POS');
     }
 }

@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Bom;
 use App\Models\BomItem;
+use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Contact;
 use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\ItemUnitConversion;
 use App\Models\ItemWarehousePrice;
+use App\Models\PosShift;
 use App\Models\Routing;
 use App\Models\RoutingStep;
 use App\Models\Unit;
@@ -68,7 +70,10 @@ class ManufacturingAndMultiUnitFeatureTest extends TestCase
         $this->invAcc = ChartOfAccount::create(['code' => '1201', 'name' => 'Persediaan Barang', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true]);
         $this->cogsAcc = ChartOfAccount::create(['code' => '5001', 'name' => 'HPP Penjualan', 'type' => 'cogs', 'normal_balance' => 'debit', 'is_active' => true]);
         $this->salesAcc = ChartOfAccount::create(['code' => '4001', 'name' => 'Pendapatan Penjualan', 'type' => 'revenue', 'normal_balance' => 'credit', 'is_active' => true]);
-        $this->depositAcc = ChartOfAccount::create(['code' => '2004', 'name' => 'Deposit Pelanggan', 'type' => 'liability', 'normal_balance' => 'credit', 'is_active' => true]);
+        $this->depositAcc = ChartOfAccount::firstOrCreate(
+            ['code' => '2004'],
+            ['name' => 'Deposit Pelanggan', 'type' => 'liability', 'normal_balance' => 'credit', 'is_active' => true]
+        );
 
         // Categories
         $this->finishedCat = ItemCategory::create([
@@ -213,6 +218,21 @@ class ManufacturingAndMultiUnitFeatureTest extends TestCase
         BomItem::create(['bom_id' => $bom->id, 'item_id' => $susu->id, 'quantity' => 1, 'unit_cost' => 4000]);
 
         $customer = Contact::create(['code' => 'CUST-001', 'name' => 'Budi Santoso', 'type' => 'customer']);
+
+        $branch = Branch::firstOrCreate(
+            ['code' => 'HO'],
+            ['name' => 'Kantor Pusat', 'cash_account_id' => $this->cashAcc->id, 'is_main' => true, 'is_active' => true]
+        );
+        PosShift::create([
+            'branch_id' => $branch->id,
+            'user_id' => $this->user->id,
+            'cash_account_id' => $this->cashAcc->id,
+            'shift_number' => 'SHIFT-MFG-01',
+            'start_time' => now(),
+            'starting_cash' => 100000,
+            'closing_cash_expected' => 100000,
+            'status' => 'open',
+        ]);
 
         // POS Checkout 2 cups of Kopi Latte
         $response = $this->postJson(route('pos.store'), [
@@ -377,6 +397,21 @@ class ManufacturingAndMultiUnitFeatureTest extends TestCase
             'purchase_price' => 10000,
             'selling_price' => 15000,
             'current_stock' => 50,
+        ]);
+
+        $branch = Branch::firstOrCreate(
+            ['code' => 'HO'],
+            ['name' => 'Kantor Pusat', 'cash_account_id' => $this->cashAcc->id, 'is_main' => true, 'is_active' => true]
+        );
+        PosShift::create([
+            'branch_id' => $branch->id,
+            'user_id' => $this->user->id,
+            'cash_account_id' => $this->cashAcc->id,
+            'shift_number' => 'SHIFT-MFG-02',
+            'start_time' => now(),
+            'starting_cash' => 100000,
+            'closing_cash_expected' => 100000,
+            'status' => 'open',
         ]);
 
         // 2. Buy in POS using 'deposit' payment method (Total = 30.000)

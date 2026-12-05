@@ -126,15 +126,16 @@
                         <thead>
                             <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                 <th class="ps-4 py-3">Kode & Nama Barang</th>
-                                <th class="text-center" style="width: 140px;">Qty Faktur</th>
-                                <th class="text-end" style="width: 200px;">Harga Jual Satuan</th>
-                                <th class="text-end pe-4" style="width: 200px;">Subtotal Baris</th>
+                                <th class="text-center" style="width: 150px;">Qty (Kg / Satuan)</th>
+                                <th class="text-center" style="width: 130px;">Koli (Independen)</th>
+                                <th class="text-end" style="width: 190px;">Harga Jual / Satuan</th>
+                                <th class="text-end pe-4" style="width: 190px;">Subtotal (Qty &times; Harga)</th>
                             </tr>
                         </thead>
                         <tbody class="text-gray-700 fw-semibold">
                             @foreach($invoice->items as $idx => $invItem)
                             @php 
-                                $line = $invItem->quantity * $invItem->unit_price; 
+                                $line = round($invItem->quantity * $invItem->unit_price, 2); 
                                 $canChange = (bool) ($invItem->item?->allow_change_price ?? false);
                             @endphp
                             <tr>
@@ -149,10 +150,16 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="{{ $invItem->quantity }}" required>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.01" min="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="{{ old('items.' . $idx . '.quantity', $invItem->quantity) }}" required>
+                                        <span class="input-group-text bg-light border-0 text-muted fs-9">{{ $invItem->item->unit->symbol ?? 'Kg' }}</span>
+                                    </div>
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end {{ !$canChange ? 'bg-light text-muted' : 'border-success' }}" value="{{ $invItem->unit_price }}" required {{ !$canChange ? 'readonly' : '' }} title="{{ $canChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master' }}">
+                                    <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ old('items.' . $idx . '.koli', $invItem->koli) }}" placeholder="e.g. 2.5 / 2 Bal">
+                                </td>
+                                <td>
+                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end {{ !$canChange ? 'bg-light text-muted' : 'border-success' }}" value="{{ old('items.' . $idx . '.unit_price', $invItem->unit_price) }}" required {{ !$canChange ? 'readonly' : '' }} title="{{ $canChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master' }}">
                                 </td>
                                 <td class="pe-4">
                                     <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-900" readonly value="Rp {{ number_format($line, 0, ',', '.') }}">
@@ -224,7 +231,7 @@
         document.querySelectorAll('tbody tr').forEach(tr => {
             const q = parseFloat(tr.querySelector('.qty-calc')?.value) || 0;
             const p = parseFloat(tr.querySelector('.price-calc')?.value) || 0;
-            const line = q * p;
+            const line = Math.round((q * p) * 100) / 100;
             subtotal += line;
             const totalEl = tr.querySelector('.line-total');
             if (totalEl) totalEl.value = formatRupiah(line);

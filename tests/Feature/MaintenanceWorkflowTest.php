@@ -44,7 +44,7 @@ class MaintenanceWorkflowTest extends TestCase
         $response = $this->actingAs($this->adminUser)->get(route('maintenance.index'));
         $response->assertStatus(200);
         $response->assertSee('Backup Database');
-        $response->assertSee('Reset Data Transaksi Saja');
+        $response->assertSee('Reset Transaksi Saja');
     }
 
     public function test_backup_sql_can_be_downloaded()

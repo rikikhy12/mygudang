@@ -15,6 +15,20 @@
         </a>
     </div>
 
+    @if($errors->any())
+    <div class="alert alert-danger d-flex align-items-center p-4 mb-0 rounded-3">
+        <i class="bi bi-exclamation-triangle-fill fs-2 text-danger me-3"></i>
+        <div>
+            <h5 class="mb-1 text-danger fw-bold">Gagal Menyimpan Penerimaan Barang:</h5>
+            <ul class="mb-0 ps-3 fs-7">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    </div>
+    @endif
+
     <div class="card shadow-sm border-0">
         <div class="card-header border-bottom py-4 px-6">
             <div class="card-title d-flex flex-column align-items-start m-0">
@@ -140,12 +154,12 @@
                                     <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $pItem->item_id }}">
                                     <span class="text-gray-900 fw-bold">{{ $pItem->item->code }}</span> - {{ $pItem->item->name }}
                                 </td>
-                                <td class="text-center">{{ number_format($pItem->quantity, 0) }} {{ $pItem->item->unit->symbol }}</td>
+                                <td class="text-center">{{ abs(round((float) $pItem->quantity, 2) - round((float) $pItem->quantity)) < 0.001 ? number_format((float) $pItem->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $pItem->quantity, 2, ',', '.'), '0'), ',') }} {{ $pItem->item->unit->symbol }}</td>
                                 <td>
                                     <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ $pItem->koli }}" placeholder="Contoh: 2 Bal">
                                 </td>
-                                <td class="text-center">{{ number_format($pItem->received_quantity, 0) }}</td>
-                                <td class="text-center"><span class="badge badge-light-warning fw-bold">{{ number_format($pItem->pending_quantity, 0) }}</span></td>
+                                <td class="text-center">{{ abs(round((float) $pItem->received_quantity, 2) - round((float) $pItem->received_quantity)) < 0.001 ? number_format((float) $pItem->received_quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $pItem->received_quantity, 2, ',', '.'), '0'), ',') }}</td>
+                                <td class="text-center"><span class="badge badge-light-warning fw-bold">{{ abs(round((float) $pItem->pending_quantity, 2) - round((float) $pItem->pending_quantity)) < 0.001 ? number_format((float) $pItem->pending_quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $pItem->pending_quantity, 2, ',', '.'), '0'), ',') }}</span></td>
                                 <td class="pe-4">
                                     <input type="number" step="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm text-end" value="{{ $pItem->pending_quantity }}" max="{{ $pItem->pending_quantity }}" min="0.01" required>
                                 </td>
@@ -190,8 +204,8 @@
                         <span>
                             Penyimpanan formulir penerimaan ini langsung menambah saldo stok fisik (Kg) dan Koli pada gudang terpilih, serta membentuk Jurnal Akuntansi otomatis:
                             <strong>Debit:</strong> Akun Persediaan (1201) &bull; 
-                            <strong>Kredit:</strong> Akun Penerimaan Barang Belum Ditagih / Unbilled GRN (1301/2001).
-                            Faktur Pembelian (AP) dapat dibuat kapan saja dengan memilih referensi GRN ini.
+                            <strong>Kredit:</strong> Akun Penerimaan Barang Belum Ditagih / Unbilled GRN (1301).
+                            Hutang Usaha (2001) baru dicatat saat Faktur Pembelian (AP) dibuat dan dikonfirmasi dari GRN ini.
                         </span>
                     </div>
                 </div>

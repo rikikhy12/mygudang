@@ -50,20 +50,24 @@
                         <td><span class="text-gray-800 fw-semibold">{{ $inv->supplier->name }}</span></td>
                         <td>{{ $inv->invoice_date->format('d/m/Y') }}</td>
                         <td>
-                            <span class="{{ $inv->due_date < now() && $inv->status != 'paid' ? 'text-danger fw-bold' : '' }}">
+                            <span class="{{ $inv->isConfirmed() && $inv->status !== 'paid' && $inv->due_date < now() ? 'text-danger fw-bold' : '' }}">
                                 {{ $inv->due_date->format('d/m/Y') }}
                             </span>
                         </td>
                         <td><span class="text-gray-900 fw-bolder">Rp {{ number_format($inv->grand_total, 0, ',', '.') }}</span></td>
                         <td>
-                            <span class="fw-bolder {{ $inv->remaining_balance > 0 ? 'text-danger' : 'text-success' }}">
+                            <span class="fw-bolder {{ $inv->remaining_balance > 0 && $inv->status !== 'cancelled' ? 'text-danger' : 'text-success' }}">
                                 Rp {{ number_format($inv->remaining_balance, 0, ',', '.') }}
                             </span>
                         </td>
                         <td>
-                            @if($inv->status == 'paid')
+                            @if($inv->status === 'draft')
+                                <span class="badge badge-light-secondary fw-bold">Draft (Belum Konfirmasi Hutang)</span>
+                            @elseif($inv->status === 'cancelled')
+                                <span class="badge badge-light-dark fw-bold">Dibatalkan</span>
+                            @elseif($inv->status === 'paid')
                                 <span class="badge badge-light-success fw-bold">Paid (Lunas)</span>
-                            @elseif($inv->status == 'partial')
+                            @elseif($inv->status === 'partial')
                                 <span class="badge badge-light-warning fw-bold">Partial</span>
                             @else
                                 <span class="badge badge-light-danger fw-bold">Unpaid</span>
@@ -80,14 +84,24 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail Faktur
                                         </a>
                                     </li>
-                                    @if($inv->status !== 'paid')
+                                    @if($inv->status === 'draft')
+                                    <li>
+                                        <form method="POST" action="{{ route('procurement.invoices.confirm', $inv->id) }}">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item py-2 text-success">
+                                                <i class="bi bi-check2-circle text-success me-2"></i> Konfirmasi Faktur &amp; Catat Hutang
+                                            </button>
+                                        </form>
+                                    </li>
+                                    @endif
+                                    @if(!in_array($inv->status, ['paid', 'cancelled'], true))
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('procurement.invoices.edit', $inv->id) }}">
                                             <i class="bi bi-pencil-square text-primary me-2"></i> Edit Faktur Tagihan
                                         </a>
                                     </li>
                                     @endif
-                                    @if($inv->remaining_balance > 0)
+                                    @if($inv->isConfirmed() && $inv->remaining_balance > 0)
                                     <li>
                                         <a class="dropdown-item py-2 text-danger" href="{{ route('finance.cash-out.create', ['purchase_invoice_id' => $inv->id]) }}">
                                             <i class="bi bi-cash-stack text-danger me-2"></i> Bayar Kas Keluar

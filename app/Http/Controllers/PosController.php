@@ -143,6 +143,10 @@ class PosController extends Controller
                 ? $item->calculateStock($defaultWarehouse->id)
                 : $item->current_stock;
 
+            $item->branch_koli = ($defaultWarehouse && $item->isPhysical())
+                ? $item->calculateKoliStock($defaultWarehouse->id)
+                : (float) ($item->current_koli ?? 0);
+
             return $item;
         });
 
@@ -434,10 +438,33 @@ class PosController extends Controller
     }
 
     /**
+     * Normalize optional `kg` alias to `quantity` on POS line items before validation.
+     */
+    private function normalizeItemQuantities(Request $request): void
+    {
+        $items = $request->input('items');
+        if (! is_array($items)) {
+            return;
+        }
+
+        $normalized = [];
+        foreach ($items as $key => $item) {
+            if (is_array($item) && (! isset($item['quantity']) || $item['quantity'] === '' || $item['quantity'] === null) && isset($item['kg']) && $item['kg'] !== '') {
+                $item['quantity'] = $item['kg'];
+            }
+            $normalized[$key] = $item;
+        }
+
+        $request->merge(['items' => $normalized]);
+    }
+
+    /**
      * Process POS Checkout transaction.
      */
     public function store(Request $request, InventoryService $inventoryService, JournalService $journalService)
     {
+        $this->normalizeItemQuantities($request);
+
         $request->validate([
             'warehouse_id' => ['required', 'exists:warehouses,id'],
             'customer_id' => ['nullable', 'exists:contacts,id'],
@@ -449,7 +476,26 @@ class PosController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'items.*.koli' => ['nullable', 'numeric', 'min:0'],
+            'items.*.koli' => [
+                'nullable',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    if (! is_string($value) && ! is_numeric($value)) {
+                        $fail('Format jumlah koli tidak valid.');
+
+                        return;
+                    }
+
+                    try {
+                        InventoryService::parseKoliValue($value);
+                    } catch (\InvalidArgumentException $e) {
+                        $fail($e->getMessage());
+                    }
+                },
+            ],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'payments' => ['nullable', 'array'],
             'payments.*.payment_method' => ['nullable', 'in:cash,transfer,qris,deposit'],
@@ -515,10 +561,11 @@ class PosController extends Controller
 
                 $branchId = $activeShift->branch_id;
 
-                $subtotal = 0;
+                $subtotal = 0.0;
                 foreach ($request->items as $itemData) {
-                    $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+                    $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
                 }
+                $subtotal = round($subtotal, 2);
 
                 $discountAmount = (float) ($request->discount_amount ?? 0);
                 $taxAmount = (float) ($request->tax_amount ?? 0);
@@ -650,12 +697,16 @@ class PosController extends Controller
                     $qty = (float) $itemData['quantity'];
                     $price = (float) $itemData['unit_price'];
                     $lineTotal = round($qty * $price, 2);
+                    $parsedKoli = InventoryService::parseKoliValue($itemData['koli'] ?? null);
+                    $koliString = $parsedKoli > 0
+                        ? (fmod($parsedKoli, 1.0) === 0.0 ? (string) (int) $parsedKoli : (string) $parsedKoli)
+                        : null;
 
                     SalesInvoiceItem::create([
                         'sales_invoice_id' => $invoice->id,
                         'item_id' => $item->id,
                         'quantity' => $qty,
-                        'koli' => ! empty($itemData['koli']) ? (int) $itemData['koli'] : null,
+                        'koli' => $koliString,
                         'unit_price' => $price,
                         'subtotal' => $lineTotal,
                     ]);
@@ -704,7 +755,7 @@ class PosController extends Controller
                             $cost,
                             'Penjualan Kasir POS '.$invoice->invoice_number,
                             date('Y-m-d'),
-                            $itemData['koli'] ?? null
+                            $parsedKoli
                         );
 
                         $cogsAccId = $item->getEffectiveCogsAccountId() ?: ($defaultCogsAcc ? $defaultCogsAcc->id : null);
@@ -862,12 +913,28 @@ class PosController extends Controller
             });
 
             if ($request->wantsJson() || $request->ajax()) {
+                $invoice->load('items');
+
                 return response()->json([
                     'success' => true,
                     'message' => 'Transaksi POS berhasil diproses!',
                     'invoice_id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
                     'receipt_url' => route('pos.receipt', $invoice->id),
+                    'invoice' => [
+                        'id' => $invoice->id,
+                        'invoice_number' => $invoice->invoice_number,
+                        'subtotal' => (float) $invoice->subtotal,
+                        'tax_amount' => (float) $invoice->tax_amount,
+                        'grand_total' => (float) $invoice->grand_total,
+                        'items' => $invoice->items->map(static fn (SalesInvoiceItem $invItem): array => [
+                            'item_id' => $invItem->item_id,
+                            'quantity' => (float) $invItem->quantity,
+                            'koli' => $invItem->koli,
+                            'unit_price' => (float) $invItem->unit_price,
+                            'subtotal' => (float) $invItem->subtotal,
+                        ])->values()->all(),
+                    ],
                 ]);
             }
 

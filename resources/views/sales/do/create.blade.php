@@ -98,10 +98,10 @@
                             <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                 <th class="ps-4 py-3">Kode & Nama Barang</th>
                                 <th class="text-center">Total Dipesan</th>
-                                <th class="text-center" style="width: 110px;">Koli (Ket)</th>
+                                <th class="text-center" style="width: 130px;">Koli (Independen)</th>
                                 <th class="text-center">Sudah Dikirim</th>
                                 <th class="text-center">Sisa Belum Dikirim</th>
-                                <th class="text-end pe-4" style="width: 200px;">Jumlah Dikirim Saat Ini</th>
+                                <th class="text-end pe-4" style="width: 200px;">Qty Dikirim (Kg / Satuan)</th>
                             </tr>
                         </thead>
                         <tbody class="text-gray-700 fw-semibold">
@@ -112,12 +112,12 @@
                                     <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $sItem->item_id }}">
                                     <span class="text-gray-900 fw-bold">{{ $sItem->item->code }}</span> - {{ $sItem->item->name }}
                                 </td>
-                                <td class="text-center">{{ number_format($sItem->quantity, 0) }} {{ $sItem->item->unit->symbol }}</td>
+                                <td class="text-center">{{ fmod(round((float) $sItem->quantity, 2), 1.0) === 0.0 ? number_format((float) $sItem->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $sItem->quantity, 2, ',', '.'), '0'), ',') }} {{ $sItem->item->unit->symbol }}</td>
                                 <td>
-                                    <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ $sItem->koli }}" placeholder="Koli">
+                                    <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ $sItem->koli }}" placeholder="e.g. 2.5 atau 2 Bal">
                                 </td>
-                                <td class="text-center">{{ number_format($sItem->delivered_quantity, 0) }}</td>
-                                <td class="text-center"><span class="badge badge-light-warning fw-bold">{{ number_format($sItem->pending_quantity, 0) }}</span></td>
+                                <td class="text-center">{{ fmod(round((float) $sItem->delivered_quantity, 2), 1.0) === 0.0 ? number_format((float) $sItem->delivered_quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $sItem->delivered_quantity, 2, ',', '.'), '0'), ',') }}</td>
+                                <td class="text-center"><span class="badge badge-light-warning fw-bold">{{ fmod(round((float) $sItem->pending_quantity, 2), 1.0) === 0.0 ? number_format((float) $sItem->pending_quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $sItem->pending_quantity, 2, ',', '.'), '0'), ',') }}</span></td>
                                 <td class="pe-4">
                                     <input type="number" step="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm text-end" value="{{ $sItem->pending_quantity }}" max="{{ $sItem->pending_quantity }}" min="0.01" required>
                                 </td>

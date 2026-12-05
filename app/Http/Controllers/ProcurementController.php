@@ -15,11 +15,17 @@ use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseRequisition;
 use App\Models\PurchaseReturn;
 use App\Models\PurchaseReturnItem;
+use App\Models\StockLedger;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
+use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use InvalidArgumentException;
 
 class ProcurementController extends Controller
 {
@@ -248,9 +254,9 @@ class ProcurementController extends Controller
     // ==========================================
     // 3. GOODS RECEIPT NOTE (GRN / Penerimaan Barang)
     // ==========================================
-    public function grnIndex()
+    public function grnIndex(): View
     {
-        $receipts = GoodsReceipt::with(['purchaseOrder', 'supplier', 'warehouse', 'receivedBy', 'journal'])->latest()->get();
+        $receipts = GoodsReceipt::with(['purchaseOrder', 'supplier', 'warehouse', 'receivedBy', 'journal', 'invoices'])->latest()->get();
 
         return view('procurement.grn.index', compact('receipts'));
     }
@@ -283,7 +289,7 @@ class ProcurementController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'items.*.koli' => ['nullable', 'string', 'max:255'],
+            'items.*.koli' => [$this->koliValidationRule()],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -323,7 +329,7 @@ class ProcurementController extends Controller
 
                 $unitCost = $poItem
                     ? (float) $poItem->unit_price
-                    : (isset($itemData['unit_cost']) && (float) $itemData['unit_cost'] > 0
+                    : (array_key_exists('unit_cost', $itemData) && $itemData['unit_cost'] !== null && $itemData['unit_cost'] !== ''
                         ? (float) $itemData['unit_cost']
                         : (float) $item->purchase_price);
 
@@ -406,7 +412,7 @@ class ProcurementController extends Controller
 
             // Auto-Journal: Debit Inventory Accounts vs Credit Unbilled GRN (1301)
             if ($totalReceivedCost > 0) {
-                $unbilledAccount = ChartOfAccount::where('code', '1301')->first() ?: ChartOfAccount::where('code', '2001')->first();
+                $unbilledAccount = $this->resolveUnbilledGrnAccount();
                 $journalEntries = [];
 
                 foreach ($categoryDebits as $accId => $amount) {
@@ -444,9 +450,9 @@ class ProcurementController extends Controller
         return redirect()->route('procurement.grn.index')->with('success', 'Penerimaan barang berhasil diposting, stok bertambah, dan jurnal terbentuk otomatis.');
     }
 
-    public function grnShow(GoodsReceipt $grn)
+    public function grnShow(GoodsReceipt $grn): View
     {
-        $grn->load(['purchaseOrder', 'supplier', 'warehouse', 'receivedBy', 'items.item.unit', 'journal.entries.account']);
+        $grn->load(['purchaseOrder', 'supplier', 'warehouse', 'receivedBy', 'items.item.unit', 'journal.entries.account', 'invoices']);
 
         return view('procurement.grn.show', compact('grn'));
     }
@@ -454,33 +460,227 @@ class ProcurementController extends Controller
     // ==========================================
     // 4. PURCHASE INVOICE (Tagihan Pembelian AP)
     // ==========================================
-    public function invoiceIndex()
+    public function invoiceIndex(): View
     {
-        $invoices = PurchaseInvoice::with(['supplier', 'purchaseOrder', 'goodsReceipt', 'journal'])->latest()->get();
+        $invoices = PurchaseInvoice::with(['supplier', 'purchaseOrder', 'goodsReceipt', 'warehouse', 'journal', 'confirmedBy'])->latest()->get();
 
         return view('procurement.invoices.index', compact('invoices'));
     }
 
-    public function invoiceCreate(Request $request)
+    public function invoiceCreate(Request $request): View
     {
         $suppliers = Contact::suppliers()->where('is_active', true)->get();
         $warehouses = Warehouse::where('is_active', true)->get();
         $items = Item::where('is_active', true)->with(['unit', 'category'])->get();
         $unbilledGrns = GoodsReceipt::with(['purchaseOrder.items', 'supplier', 'items.item'])
-            ->whereDoesntHave('invoices')
+            ->whereDoesntHave('invoices', function ($query): void {
+                $query->where('status', '!=', 'cancelled');
+            })
             ->where('status', 'posted')
             ->get();
 
         $selectedGrn = null;
         if ($request->has('grn_id') && $request->grn_id) {
-            $selectedGrn = GoodsReceipt::with(['purchaseOrder.items', 'supplier', 'items.item.unit'])->find($request->grn_id);
+            $selectedGrn = GoodsReceipt::with(['purchaseOrder.items', 'supplier', 'warehouse', 'items.item.unit'])->find($request->grn_id);
         }
 
         return view('procurement.invoices.create', compact('suppliers', 'warehouses', 'items', 'unbilledGrns', 'selectedGrn'));
     }
 
-    public function invoiceStore(Request $request, InventoryService $inventoryService, JournalService $journalService)
+    public function invoiceStore(Request $request, InventoryService $inventoryService, JournalService $journalService): RedirectResponse
     {
+        $request->validate([
+            'purchase_order_id' => ['nullable', 'exists:purchase_orders,id'],
+            'goods_receipt_id' => ['nullable', 'exists:goods_receipts,id'],
+            'supplier_id' => ['required', 'exists:contacts,id'],
+            'warehouse_id' => ['nullable', 'exists:warehouses,id'],
+            'invoice_date' => ['required', 'date'],
+            'due_date' => ['required', 'date'],
+            'supplier_invoice_number' => ['nullable', 'string'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'tax_amount' => ['nullable', 'numeric', 'min:0'],
+            'save_action' => ['nullable', 'in:draft,confirm'],
+            'status' => ['nullable', 'in:draft,unpaid'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.item_id' => ['required', 'exists:items,id'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => [$this->koliValidationRule()],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $saveAction = $request->input('save_action');
+        $isDraft = $saveAction !== null
+            ? $saveAction === 'draft'
+            : $request->input('status') === 'draft';
+
+        $invoice = DB::transaction(function () use ($request, $isDraft, $inventoryService, $journalService): PurchaseInvoice {
+            $grn = null;
+            if ($request->filled('goods_receipt_id')) {
+                $grn = GoodsReceipt::lockForUpdate()->findOrFail($request->goods_receipt_id);
+                $hasActiveInvoice = PurchaseInvoice::where('goods_receipt_id', $grn->id)
+                    ->where('status', '!=', 'cancelled')
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($hasActiveInvoice) {
+                    throw ValidationException::withMessages([
+                        'goods_receipt_id' => 'Dokumen GRN ini sudah memiliki faktur tagihan aktif.',
+                    ]);
+                }
+            }
+
+            $invoiceNumber = 'PINV-'.date('Ymd').'-'.str_pad((string) (PurchaseInvoice::count() + 1), 4, '0', STR_PAD_LEFT);
+
+            $subtotal = 0.0;
+            foreach ($request->items as $itemData) {
+                $qty = (float) $itemData['quantity'];
+                $price = (float) $itemData['unit_price'];
+                $subtotal += round($qty * $price, 2);
+            }
+            $subtotal = round($subtotal, 2);
+
+            $taxRate = (float) ($request->tax_rate ?? 0);
+            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : round((float) ($request->tax_amount ?? 0), 2);
+            $grandTotal = round($subtotal + $taxAmount, 2);
+
+            $warehouseId = $request->warehouse_id
+                ? (int) $request->warehouse_id
+                : ($grn?->warehouse_id ?: Warehouse::where('is_active', true)->value('id'));
+
+            $invoice = PurchaseInvoice::create([
+                'invoice_number' => $invoiceNumber,
+                'supplier_invoice_number' => $request->supplier_invoice_number,
+                'purchase_order_id' => $request->purchase_order_id ?: $grn?->purchase_order_id,
+                'goods_receipt_id' => $request->goods_receipt_id ?: null,
+                'warehouse_id' => $warehouseId,
+                'supplier_id' => $request->supplier_id,
+                'invoice_date' => $request->invoice_date,
+                'due_date' => $request->due_date,
+                'subtotal' => $subtotal,
+                'tax_rate' => $taxRate,
+                'tax_amount' => $taxAmount,
+                'grand_total' => $grandTotal,
+                'paid_amount' => 0,
+                'status' => 'draft',
+                'confirmed_at' => null,
+                'confirmed_by_id' => null,
+                'journal_id' => null,
+                'created_by_id' => auth()->id(),
+                'notes' => $request->notes,
+            ]);
+
+            foreach ($request->items as $itemData) {
+                $qty = (float) $itemData['quantity'];
+                $price = (float) $itemData['unit_price'];
+                $line = round($qty * $price, 2);
+
+                PurchaseInvoiceItem::create([
+                    'purchase_invoice_id' => $invoice->id,
+                    'item_id' => $itemData['item_id'],
+                    'quantity' => $qty,
+                    'koli' => $itemData['koli'] ?? null,
+                    'unit_price' => $price,
+                    'subtotal' => $line,
+                ]);
+            }
+
+            if (! $isDraft) {
+                $this->confirmPurchaseInvoice($invoice, $warehouseId, $inventoryService, $journalService);
+            }
+
+            return $invoice;
+        });
+
+        if ($isDraft) {
+            return redirect()
+                ->route('procurement.invoices.show', $invoice->id)
+                ->with('success', 'Draft faktur pembelian berhasil disimpan. Konfirmasi faktur untuk mencatat Hutang Usaha (AP).');
+        }
+
+        return redirect()->route('procurement.invoices.index')->with('success', 'Tagihan Supplier (AP) berhasil dicatat dan diposting.');
+    }
+
+    /**
+     * Confirm a draft purchase invoice, posting direct stock movements (if no GRN) and Accounts Payable (2001) journal.
+     */
+    public function invoiceConfirm(
+        Request $request,
+        PurchaseInvoice $invoice,
+        InventoryService $inventoryService,
+        JournalService $journalService
+    ): RedirectResponse {
+        if ($invoice->status !== 'draft') {
+            return back()->with('error', 'Faktur pembelian sudah dikonfirmasi atau tidak berstatus draft.');
+        }
+
+        $confirmed = DB::transaction(function () use ($request, $invoice, $inventoryService, $journalService): bool {
+            $lockedInvoice = PurchaseInvoice::lockForUpdate()->findOrFail($invoice->id);
+            if ($lockedInvoice->status !== 'draft') {
+                return false;
+            }
+
+            if ($lockedInvoice->goods_receipt_id) {
+                $otherActive = PurchaseInvoice::where('goods_receipt_id', $lockedInvoice->goods_receipt_id)
+                    ->where('id', '!=', $lockedInvoice->id)
+                    ->where('status', '!=', 'cancelled')
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($otherActive) {
+                    throw ValidationException::withMessages([
+                        'goods_receipt_id' => 'Dokumen GRN ini sudah memiliki faktur tagihan aktif lainnya.',
+                    ]);
+                }
+            }
+
+            $warehouseId = $request->filled('warehouse_id')
+                ? (int) $request->input('warehouse_id')
+                : ($lockedInvoice->warehouse_id ?: ($lockedInvoice->goodsReceipt?->warehouse_id ?: Warehouse::where('is_active', true)->value('id')));
+
+            $this->confirmPurchaseInvoice($lockedInvoice, $warehouseId, $inventoryService, $journalService);
+
+            return true;
+        });
+
+        if (! $confirmed) {
+            return back()->with('error', 'Faktur pembelian sudah dikonfirmasi atau tidak berstatus draft.');
+        }
+
+        return redirect()
+            ->route('procurement.invoices.show', $invoice->id)
+            ->with('success', 'Faktur pembelian berhasil dikonfirmasi dan Hutang Usaha (AP) telah dicatat.');
+    }
+
+    public function invoiceShow(PurchaseInvoice $invoice): View
+    {
+        $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'warehouse', 'confirmedBy', 'items.item.unit', 'journal.entries.account']);
+
+        return view('procurement.invoices.show', compact('invoice'));
+    }
+
+    public function invoiceEdit(PurchaseInvoice $invoice): View|RedirectResponse
+    {
+        if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+            return back()->with('error', 'Tagihan yang sudah lunas atau dibatalkan tidak dapat diedit.');
+        }
+
+        $suppliers = Contact::suppliers()->where('is_active', true)->get();
+        $warehouses = Warehouse::where('is_active', true)->get();
+        $invoice->load(['supplier', 'warehouse', 'purchaseOrder', 'goodsReceipt', 'items.item.unit']);
+
+        return view('procurement.invoices.edit', compact('invoice', 'suppliers', 'warehouses'));
+    }
+
+    public function invoiceUpdate(
+        Request $request,
+        PurchaseInvoice $invoice,
+        InventoryService $inventoryService,
+        JournalService $journalService
+    ): RedirectResponse {
+        if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+            return back()->with('error', 'Tagihan yang sudah lunas atau dibatalkan tidak dapat diedit.');
+        }
+
         $request->validate([
             'supplier_id' => ['required', 'exists:contacts,id'],
             'warehouse_id' => ['nullable', 'exists:warehouses,id'],
@@ -492,302 +692,463 @@ class ProcurementController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => [$this->koliValidationRule()],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
-        DB::transaction(function () use ($request, $inventoryService, $journalService) {
-            $invoiceNumber = 'PINV-'.date('Ymd').'-'.str_pad(PurchaseInvoice::count() + 1, 4, '0', STR_PAD_LEFT);
-
-            $subtotal = 0;
-            foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+        DB::transaction(function () use ($request, $invoice, $inventoryService, $journalService): void {
+            $lockedInvoice = PurchaseInvoice::with(['goodsReceipt', 'journal'])->lockForUpdate()->findOrFail($invoice->id);
+            if (in_array($lockedInvoice->status, ['paid', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Tagihan yang sudah lunas atau dibatalkan tidak dapat diedit.',
+                ]);
             }
 
+            $subtotal = 0.0;
+            foreach ($request->items as $itemData) {
+                $qty = (float) $itemData['quantity'];
+                $price = (float) $itemData['unit_price'];
+                $subtotal += round($qty * $price, 2);
+            }
+            $subtotal = round($subtotal, 2);
+
             $taxRate = (float) ($request->tax_rate ?? 0);
-            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);
+            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : round((float) ($request->tax_amount ?? 0), 2);
             $grandTotal = round($subtotal + $taxAmount, 2);
 
-            $isDirect = empty($request->goods_receipt_id);
-            $warehouseId = $request->warehouse_id ?: Warehouse::where('is_active', true)->first()?->id;
+            if ($grandTotal < (float) $lockedInvoice->paid_amount) {
+                throw ValidationException::withMessages([
+                    'items' => 'Total tagihan tidak boleh lebih kecil dari jumlah yang sudah dibayar (Rp '.number_format((float) $lockedInvoice->paid_amount, 0, ',', '.').').',
+                ]);
+            }
 
-            $invoice = PurchaseInvoice::create([
-                'invoice_number' => $invoiceNumber,
-                'supplier_invoice_number' => $request->supplier_invoice_number,
-                'purchase_order_id' => $request->purchase_order_id,
-                'goods_receipt_id' => $request->goods_receipt_id,
+            $warehouseId = $request->filled('warehouse_id')
+                ? (int) $request->warehouse_id
+                : ($lockedInvoice->warehouse_id ?: ($lockedInvoice->goodsReceipt?->warehouse_id ?: Warehouse::where('is_active', true)->value('id')));
+
+            $isDraft = $lockedInvoice->status === 'draft';
+            $newStatus = $isDraft
+                ? 'draft'
+                : ((float) $lockedInvoice->paid_amount > 0
+                    ? ((float) $lockedInvoice->paid_amount >= $grandTotal ? 'paid' : 'partial')
+                    : 'unpaid');
+
+            $lockedInvoice->update([
                 'supplier_id' => $request->supplier_id,
+                'warehouse_id' => $warehouseId,
+                'supplier_invoice_number' => $request->supplier_invoice_number,
                 'invoice_date' => $request->invoice_date,
                 'due_date' => $request->due_date,
                 'subtotal' => $subtotal,
                 'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
-                'paid_amount' => 0,
-                'status' => 'unpaid',
-                'created_by_id' => auth()->id(),
+                'status' => $newStatus,
                 'notes' => $request->notes,
             ]);
 
-            $categoryDebits = []; // [account_id => amount]
-
+            $lockedInvoice->items()->delete();
             foreach ($request->items as $itemData) {
-                $item = Item::with('category')->findOrFail($itemData['item_id']);
                 $qty = (float) $itemData['quantity'];
                 $price = (float) $itemData['unit_price'];
                 $line = round($qty * $price, 2);
 
                 PurchaseInvoiceItem::create([
-                    'purchase_invoice_id' => $invoice->id,
-                    'item_id' => $item->id,
+                    'purchase_invoice_id' => $lockedInvoice->id,
+                    'item_id' => $itemData['item_id'],
                     'quantity' => $qty,
                     'koli' => $itemData['koli'] ?? null,
                     'unit_price' => $price,
                     'subtotal' => $line,
                 ]);
-
-                // If Direct AP Invoice (Without GRN), automatically record stock in and update purchase price
-                if ($isDirect && $warehouseId && $item->isPhysical()) {
-                    $oldStock = (float) $item->current_stock;
-                    $oldCost = (float) $item->purchase_price;
-                    $newQty = $qty;
-                    $newCost = $price;
-
-                    if ($oldStock + $newQty <= 0) {
-                        $avgCost = $newCost;
-                    } else {
-                        $avgCost = (($oldStock * $oldCost) + ($newQty * $newCost)) / ($oldStock + $newQty);
-                    }
-
-                    $inventoryService->recordStockMovement(
-                        $item->id,
-                        $warehouseId,
-                        'DIRECT_PURCHASE',
-                        $invoice->id,
-                        $invoice->invoice_number,
-                        'in',
-                        $qty,
-                        $price,
-                        'Pembelian Langsung Tagihan AP '.$invoice->invoice_number,
-                        $request->invoice_date,
-                        $itemData['koli'] ?? null
-                    );
-
-                    $item->update(['purchase_price' => round($avgCost, 2)]);
-                }
-
-                // Determine Debit Account: Direct vs GRN
-                if ($isDirect) {
-                    $debitAccId = $item->getEffectiveInventoryAccountId()
-                        ?: ($item->getEffectivePurchaseAccountId() ?: ChartOfAccount::where('code', '1201')->first()?->id);
-                } else {
-                    $debitAccId = ChartOfAccount::where('code', '1301')->first()?->id
-                        ?: ChartOfAccount::where('code', '2001')->first()?->id;
-                }
-
-                if ($debitAccId) {
-                    $categoryDebits[$debitAccId] = ($categoryDebits[$debitAccId] ?? 0) + $line;
-                }
             }
 
-            // Double-entry Accounting Journal
-            $apAccount = ChartOfAccount::where('code', '2001')->first() ?: ChartOfAccount::where('type', 'liability')->first();
-            $taxAccount = ChartOfAccount::where('code', '1103')->first() ?: ChartOfAccount::where('code', '2003')->first();
-
-            $journalEntries = [];
-
-            foreach ($categoryDebits as $accId => $amount) {
-                $journalEntries[] = [
-                    'account_id' => $accId,
-                    'type' => 'debit',
-                    'amount' => $amount,
-                    'memo' => ($isDirect ? 'Pembelian Persediaan Langsung ' : 'Tagihan GRN ').$invoice->invoice_number,
-                ];
+            if ($isDraft) {
+                return;
             }
 
-            if ($taxAmount > 0 && $taxAccount) {
-                $journalEntries[] = [
-                    'account_id' => $taxAccount->id,
-                    'type' => 'debit',
-                    'amount' => $taxAmount,
-                    'memo' => 'PPN Masukan Faktur Pembelian '.$invoice->invoice_number,
-                ];
+            $lockedInvoice->load(['supplier', 'items.item.category', 'journal']);
+            $isDirect = empty($lockedInvoice->goods_receipt_id);
+
+            if ($isDirect) {
+                $this->reconcileDirectPurchaseStock($lockedInvoice, $inventoryService, $request->invoice_date);
+                $categoryDebits = $this->applyDirectPurchaseStockAndCollectDebits($lockedInvoice, $warehouseId, $inventoryService);
+            } else {
+                $categoryDebits = $this->collectGrnInvoiceDebits($lockedInvoice);
             }
 
-            if ($apAccount) {
-                $journalEntries[] = [
-                    'account_id' => $apAccount->id,
-                    'type' => 'credit',
-                    'amount' => $grandTotal,
-                    'memo' => 'Hutang Usaha AP '.$invoice->invoice_number.' - '.$invoice->supplier->name,
-                ];
-            }
+            $journalEntries = $this->buildPurchaseInvoiceJournalEntries($lockedInvoice, $categoryDebits, $isDirect);
 
-            $journal = $journalService->createJournal(
-                'PURCHASE_INVOICE',
-                $invoice->id,
-                $invoice->invoice_number,
-                'Faktur Tagihan Hutang Supplier '.$invoice->invoice_number.' dari '.$invoice->supplier->name,
-                $journalEntries,
-                $request->invoice_date,
-                auth()->id()
-            );
-
-            $invoice->update(['journal_id' => $journal->id]);
-        });
-
-        return redirect()->route('procurement.invoices.index')->with('success', 'Tagihan Supplier (AP) berhasil dicatat dan diposting.');
-    }
-
-    public function invoiceShow(PurchaseInvoice $invoice)
-    {
-        $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'items.item.unit', 'journal.entries.account']);
-
-        return view('procurement.invoices.show', compact('invoice'));
-    }
-
-    public function invoiceEdit(PurchaseInvoice $invoice)
-    {
-        if ($invoice->status === 'paid') {
-            return back()->with('error', 'Tagihan yang sudah lunas tidak dapat diedit. Silakan sesuaikan via menu pembayaran kas/bank.');
-        }
-
-        $suppliers = Contact::suppliers()->where('is_active', true)->get();
-        $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'items.item.unit']);
-
-        return view('procurement.invoices.edit', compact('invoice', 'suppliers'));
-    }
-
-    public function invoiceUpdate(Request $request, PurchaseInvoice $invoice, JournalService $journalService)
-    {
-        if ($invoice->status === 'paid') {
-            return back()->with('error', 'Tagihan yang sudah lunas tidak dapat diedit.');
-        }
-
-        $request->validate([
-            'supplier_id' => ['required', 'exists:contacts,id'],
-            'invoice_date' => ['required', 'date'],
-            'due_date' => ['required', 'date'],
-            'supplier_invoice_number' => ['nullable', 'string'],
-            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'tax_amount' => ['nullable', 'numeric', 'min:0'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.item_id' => ['required', 'exists:items,id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
-        ]);
-
-        DB::transaction(function () use ($request, $invoice, $journalService) {
-            $subtotal = 0;
-            foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
-            }
-
-            $taxRate = (float) ($request->tax_rate ?? 0);
-            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);
-            $grandTotal = round($subtotal + $taxAmount, 2);
-
-            $invoice->update([
-                'supplier_id' => $request->supplier_id,
-                'supplier_invoice_number' => $request->supplier_invoice_number,
-                'invoice_date' => $request->invoice_date,
-                'due_date' => $request->due_date,
-                'subtotal' => $subtotal,
-                'tax_rate' => $taxRate,
-                'tax_amount' => $taxAmount,
-                'grand_total' => $grandTotal,
-                'notes' => $request->notes,
-            ]);
-
-            // Re-create items
-            $invoice->items()->delete();
-            foreach ($request->items as $itemData) {
-                PurchaseInvoiceItem::create([
-                    'purchase_invoice_id' => $invoice->id,
-                    'item_id' => $itemData['item_id'],
-                    'quantity' => $itemData['quantity'],
-                    'koli' => $itemData['koli'] ?? null,
-                    'unit_price' => $itemData['unit_price'],
-                    'subtotal' => round($itemData['quantity'] * $itemData['unit_price'], 2),
-                ]);
-            }
-
-            // Sync Journal
-            $unbilledAccount = ChartOfAccount::where('code', '1301')->first() ?: ChartOfAccount::where('code', '1201')->first();
-            $apAccount = ChartOfAccount::where('code', '2001')->first();
-            $taxAccount = ChartOfAccount::where('code', '2003')->first() ?: $apAccount;
-
-            $journalEntries = [
-                [
-                    'account_id' => $unbilledAccount->id,
-                    'type' => 'debit',
-                    'amount' => $subtotal,
-                    'memo' => 'Penyelesaian Unbilled GRN untuk Faktur '.$invoice->invoice_number,
-                ],
-            ];
-
-            if ($taxAmount > 0) {
-                $journalEntries[] = [
-                    'account_id' => $taxAccount->id,
-                    'type' => 'debit',
-                    'amount' => $taxAmount,
-                    'memo' => 'PPN Masukan Faktur '.$invoice->invoice_number,
-                ];
-            }
-
-            $journalEntries[] = [
-                'account_id' => $apAccount->id,
-                'type' => 'credit',
-                'amount' => $grandTotal,
-                'memo' => 'Hutang Usaha atas Faktur '.$invoice->invoice_number,
-            ];
-
-            if ($invoice->journal_id && $invoice->journal) {
-                $invoice->journal->entries()->delete();
-                $invoice->journal->update([
+            if ($lockedInvoice->journal_id && $lockedInvoice->journal) {
+                $lockedInvoice->journal->entries()->delete();
+                $lockedInvoice->journal->update([
                     'transaction_date' => $request->invoice_date,
-                    'description' => 'Faktur Pembelian '.$invoice->invoice_number.' - '.$invoice->supplier->name,
+                    'description' => 'Faktur Pembelian '.$lockedInvoice->invoice_number.' - '.$lockedInvoice->supplier->name,
+                    'total_debit' => $grandTotal,
+                    'total_credit' => $grandTotal,
+                    'is_balanced' => true,
                 ]);
                 foreach ($journalEntries as $entry) {
-                    $invoice->journal->entries()->create($entry);
+                    if (round((float) ($entry['amount'] ?? 0), 2) <= 0) {
+                        continue;
+                    }
+                    $lockedInvoice->journal->entries()->create($entry);
                 }
             } else {
                 $journal = $journalService->createJournal(
                     'PURCHASE_INVOICE',
-                    $invoice->id,
-                    $invoice->invoice_number,
-                    'Faktur Pembelian '.$invoice->invoice_number.' - '.$invoice->supplier->name,
+                    $lockedInvoice->id,
+                    $lockedInvoice->invoice_number,
+                    'Faktur Pembelian '.$lockedInvoice->invoice_number.' - '.$lockedInvoice->supplier->name,
                     $journalEntries,
                     $request->invoice_date,
                     auth()->id()
                 );
-                $invoice->update(['journal_id' => $journal->id]);
+                $lockedInvoice->update(['journal_id' => $journal->id]);
             }
         });
 
-        return redirect()->route('procurement.invoices.show', $invoice->id)->with('success', 'Faktur pembelian berhasil diperbarui dan jurnal Hutang Usaha disinkronkan.');
+        return redirect()->route('procurement.invoices.show', $invoice->id)->with('success', 'Faktur pembelian berhasil diperbarui.');
     }
 
-    public function invoiceDestroy(PurchaseInvoice $invoice)
+    public function invoiceDestroy(PurchaseInvoice $invoice, InventoryService $inventoryService): RedirectResponse
     {
-        if ($invoice->status === 'paid' || $invoice->paid_amount > 0) {
+        if ($invoice->status === 'paid' || (float) $invoice->paid_amount > 0) {
             return back()->with('error', 'Faktur yang sudah memiliki pembayaran tidak dapat dihapus.');
         }
 
-        DB::transaction(function () use ($invoice) {
-            if ($invoice->journal) {
-                $invoice->journal->entries()->delete();
-                $invoice->journal->delete();
+        $deleted = DB::transaction(function () use ($invoice, $inventoryService): bool {
+            $lockedInvoice = PurchaseInvoice::with('journal')->lockForUpdate()->findOrFail($invoice->id);
+            if ($lockedInvoice->status === 'paid' || (float) $lockedInvoice->paid_amount > 0) {
+                return false;
             }
-            $invoice->items()->delete();
-            $invoice->delete();
+
+            if ($lockedInvoice->isConfirmed() && empty($lockedInvoice->goods_receipt_id)) {
+                $this->reconcileDirectPurchaseStock($lockedInvoice, $inventoryService);
+            }
+
+            if ($lockedInvoice->journal) {
+                $lockedInvoice->journal->entries()->delete();
+                $lockedInvoice->journal->delete();
+            }
+            $lockedInvoice->items()->delete();
+            $lockedInvoice->delete();
+
+            return true;
         });
+
+        if (! $deleted) {
+            return back()->with('error', 'Faktur yang sudah memiliki pembayaran tidak dapat dihapus.');
+        }
 
         return redirect()->route('procurement.invoices.index')->with('success', 'Faktur pembelian berhasil dihapus.');
     }
 
-    public function poPrint(PurchaseOrder $po)
+    /**
+     * Ensure COA 1301 (Unbilled GRN) exists and return it without ever falling back to 2001.
+     */
+    private function resolveUnbilledGrnAccount(): ChartOfAccount
     {
-        $po->load(['supplier', 'purchaseRequisition', 'createdByUser', 'items.item.unit']);
+        return ChartOfAccount::firstOrCreate(
+            ['code' => '1301'],
+            [
+                'name' => 'Penerimaan Barang Belum Ditagih (Unbilled GRN)',
+                'type' => 'asset',
+                'normal_balance' => 'debit',
+                'is_active' => true,
+            ]
+        );
+    }
+
+    /**
+     * Validation rule for koli allowing numeric (>= 0) or formatted strings like "3 Bal".
+     */
+    private function koliValidationRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+
+            if (! is_string($value) && ! is_numeric($value)) {
+                $fail('Format jumlah koli tidak valid.');
+
+                return;
+            }
+
+            if (is_string($value) && mb_strlen($value) > 255) {
+                $fail('Jumlah koli maksimal 255 karakter.');
+
+                return;
+            }
+
+            try {
+                InventoryService::parseKoliValue($value);
+            } catch (InvalidArgumentException $e) {
+                $fail($e->getMessage());
+            }
+        };
+    }
+
+    /**
+     * Confirm a PurchaseInvoice: record direct stock (when no GRN), post AP journal, and mark confirmed.
+     */
+    private function confirmPurchaseInvoice(
+        PurchaseInvoice $invoice,
+        ?int $warehouseId,
+        InventoryService $inventoryService,
+        JournalService $journalService
+    ): PurchaseInvoice {
+        $invoice->load(['supplier', 'goodsReceipt', 'items.item.category']);
+
+        $effectiveWarehouseId = $warehouseId
+            ?: ($invoice->warehouse_id ?: ($invoice->goodsReceipt?->warehouse_id ?: Warehouse::where('is_active', true)->value('id')));
+        $isDirect = empty($invoice->goods_receipt_id);
+
+        if ($isDirect && $effectiveWarehouseId) {
+            $categoryDebits = $this->applyDirectPurchaseStockAndCollectDebits($invoice, $effectiveWarehouseId, $inventoryService);
+        } elseif ($isDirect) {
+            $categoryDebits = $this->collectDirectPurchaseDebitsWithoutStock($invoice);
+        } else {
+            $categoryDebits = $this->collectGrnInvoiceDebits($invoice);
+        }
+
+        $journalEntries = $this->buildPurchaseInvoiceJournalEntries($invoice, $categoryDebits, $isDirect);
+
+        $journal = $journalService->createJournal(
+            'PURCHASE_INVOICE',
+            $invoice->id,
+            $invoice->invoice_number,
+            'Faktur Tagihan Hutang Supplier '.$invoice->invoice_number.' dari '.$invoice->supplier->name,
+            $journalEntries,
+            $invoice->invoice_date->format('Y-m-d'),
+            auth()->id()
+        );
+
+        $invoice->update([
+            'status' => 'unpaid',
+            'warehouse_id' => $effectiveWarehouseId ?? $invoice->warehouse_id,
+            'journal_id' => $journal->id,
+            'confirmed_at' => now(),
+            'confirmed_by_id' => auth()->id(),
+        ]);
+
+        return $invoice;
+    }
+
+    /**
+     * Record DIRECT_PURCHASE stock movements, recalculate Moving Average HPP, and aggregate debit accounts.
+     *
+     * @return array<int, float>
+     */
+    private function applyDirectPurchaseStockAndCollectDebits(
+        PurchaseInvoice $invoice,
+        ?int $warehouseId,
+        InventoryService $inventoryService
+    ): array {
+        $categoryDebits = [];
+
+        foreach ($invoice->items as $invItem) {
+            $item = Item::with('category')->findOrFail($invItem->item_id);
+            $qty = (float) $invItem->quantity;
+            $price = (float) $invItem->unit_price;
+            $line = round((float) $invItem->subtotal, 2);
+
+            if ($warehouseId && $item->isPhysical()) {
+                $oldStock = (float) $item->current_stock;
+                $oldCost = (float) $item->purchase_price;
+                $avgCost = $oldStock <= 0
+                    ? $price
+                    : (($oldStock * $oldCost) + ($qty * $price)) / ($oldStock + $qty);
+
+                $inventoryService->recordStockMovement(
+                    $item->id,
+                    $warehouseId,
+                    'DIRECT_PURCHASE',
+                    $invoice->id,
+                    $invoice->invoice_number,
+                    'in',
+                    $qty,
+                    $price,
+                    'Pembelian Langsung Tagihan AP '.$invoice->invoice_number,
+                    $invoice->invoice_date->format('Y-m-d'),
+                    $invItem->koli
+                );
+
+                $item->update(['purchase_price' => round($avgCost, 2)]);
+            }
+
+            $debitAccId = $item->getEffectiveInventoryAccountId()
+                ?: ($item->getEffectivePurchaseAccountId() ?: ChartOfAccount::where('code', '1201')->first()?->id);
+
+            if ($debitAccId) {
+                $categoryDebits[$debitAccId] = round(($categoryDebits[$debitAccId] ?? 0.0) + $line, 2);
+            }
+        }
+
+        return $categoryDebits;
+    }
+
+    /**
+     * Aggregate debit GL accounts for a direct purchase invoice when no active warehouse exists.
+     *
+     * @return array<int, float>
+     */
+    private function collectDirectPurchaseDebitsWithoutStock(PurchaseInvoice $invoice): array
+    {
+        $categoryDebits = [];
+
+        foreach ($invoice->items as $invItem) {
+            $item = $invItem->item;
+            $line = round((float) $invItem->subtotal, 2);
+            $debitAccId = $item->getEffectiveInventoryAccountId()
+                ?: ($item->getEffectivePurchaseAccountId() ?: ChartOfAccount::where('code', '1201')->first()?->id);
+
+            if ($debitAccId) {
+                $categoryDebits[$debitAccId] = round(($categoryDebits[$debitAccId] ?? 0.0) + $line, 2);
+            }
+        }
+
+        return $categoryDebits;
+    }
+
+    /**
+     * Aggregate debit GL accounts (1301 Unbilled GRN) for a GRN-linked purchase invoice.
+     *
+     * @return array<int, float>
+     */
+    private function collectGrnInvoiceDebits(PurchaseInvoice $invoice): array
+    {
+        $unbilledAccount = $this->resolveUnbilledGrnAccount();
+        $totalSubtotal = 0.0;
+
+        foreach ($invoice->items as $invItem) {
+            $totalSubtotal += round((float) $invItem->subtotal, 2);
+        }
+
+        return [$unbilledAccount->id => round($totalSubtotal, 2)];
+    }
+
+    /**
+     * Build double-entry journal lines for a confirmed PurchaseInvoice.
+     *
+     * @param  array<int, float>  $categoryDebits
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildPurchaseInvoiceJournalEntries(PurchaseInvoice $invoice, array $categoryDebits, bool $isDirect): array
+    {
+        $apAccount = ChartOfAccount::where('code', '2001')->first() ?: ChartOfAccount::where('type', 'liability')->first();
+        $taxAccount = ChartOfAccount::where('code', '1103')->first() ?: ChartOfAccount::where('code', '2003')->first();
+        $taxAmount = round((float) $invoice->tax_amount, 2);
+        $grandTotal = round((float) $invoice->grand_total, 2);
+
+        $journalEntries = [];
+
+        foreach ($categoryDebits as $accId => $amount) {
+            $journalEntries[] = [
+                'account_id' => $accId,
+                'type' => 'debit',
+                'amount' => round((float) $amount, 2),
+                'memo' => ($isDirect ? 'Pembelian Persediaan Langsung ' : 'Tagihan GRN ').$invoice->invoice_number,
+            ];
+        }
+
+        if ($taxAmount > 0 && $taxAccount) {
+            $journalEntries[] = [
+                'account_id' => $taxAccount->id,
+                'type' => 'debit',
+                'amount' => $taxAmount,
+                'memo' => 'PPN Masukan Faktur Pembelian '.$invoice->invoice_number,
+            ];
+        }
+
+        if ($apAccount) {
+            $journalEntries[] = [
+                'account_id' => $apAccount->id,
+                'type' => 'credit',
+                'amount' => $grandTotal,
+                'memo' => 'Hutang Usaha AP '.$invoice->invoice_number.' - '.$invoice->supplier->name,
+            ];
+        }
+
+        return $journalEntries;
+    }
+
+    /**
+     * Reverse any net active DIRECT_PURCHASE stock movements for a PurchaseInvoice without double-reversing.
+     */
+    private function reconcileDirectPurchaseStock(
+        PurchaseInvoice $invoice,
+        InventoryService $inventoryService,
+        ?string $transactionDate = null
+    ): void {
+        $ledgers = StockLedger::whereIn('reference_type', ['DIRECT_PURCHASE', 'DIRECT_PURCHASE_REVERSAL'])
+            ->where('reference_id', $invoice->id)
+            ->get();
+
+        if ($ledgers->isEmpty()) {
+            return;
+        }
+
+        $grouped = [];
+        foreach ($ledgers as $ledger) {
+            $key = $ledger->item_id.':'.$ledger->warehouse_id;
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'item_id' => (int) $ledger->item_id,
+                    'warehouse_id' => (int) $ledger->warehouse_id,
+                    'net_qty' => 0.0,
+                    'net_koli' => 0.0,
+                    'unit_cost' => (float) $ledger->unit_cost,
+                ];
+            }
+
+            $sign = $ledger->type === 'in' ? 1.0 : -1.0;
+            $grouped[$key]['net_qty'] += $sign * (float) $ledger->quantity;
+            $grouped[$key]['net_koli'] += $sign * (float) ($ledger->koli ?? 0);
+            if ($ledger->type === 'in') {
+                $grouped[$key]['unit_cost'] = (float) $ledger->unit_cost;
+            }
+        }
+
+        $effectiveDate = $transactionDate ?: date('Y-m-d');
+
+        foreach ($grouped as $entry) {
+            $netQty = round($entry['net_qty'], 2);
+            $netKoli = round($entry['net_koli'], 2);
+
+            if (abs($netQty) < 0.005 && abs($netKoli) < 0.005) {
+                continue;
+            }
+
+            $item = Item::find($entry['item_id']);
+            if (! $item || ! $item->isPhysical()) {
+                continue;
+            }
+
+            $reversalType = $netQty >= 0 ? 'out' : 'in';
+
+            $inventoryService->recordStockMovement(
+                $entry['item_id'],
+                $entry['warehouse_id'],
+                'DIRECT_PURCHASE_REVERSAL',
+                $invoice->id,
+                $invoice->invoice_number,
+                $reversalType,
+                abs($netQty),
+                $entry['unit_cost'],
+                'Pembalikan Stok Tagihan Pembelian Langsung '.$invoice->invoice_number,
+                $effectiveDate,
+                abs($netKoli)
+            );
+        }
+    }
+
+    public function poPrint(PurchaseOrder $po): View
+    {
+        $po->load(['supplier', 'requisition', 'creator', 'items.item.unit']);
+        $po->setRelation('purchaseRequisition', $po->requisition);
+        $po->setRelation('createdByUser', $po->creator);
 
         return view('procurement.po.print', compact('po'));
     }
@@ -799,9 +1160,9 @@ class ProcurementController extends Controller
         return view('procurement.grn.print', compact('grn'));
     }
 
-    public function invoicePrint(PurchaseInvoice $invoice)
+    public function invoicePrint(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'createdBy', 'items.item.unit']);
+        $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'warehouse', 'creator', 'confirmedBy', 'items.item.unit']);
 
         return view('procurement.invoices.print', compact('invoice'));
     }
@@ -839,7 +1200,10 @@ class ProcurementController extends Controller
         $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $items = Item::where('is_active', true)->with('unit')->orderBy('name')->get();
-        $invoices = PurchaseInvoice::with(['supplier', 'items.item.unit'])->latest()->get();
+        $invoices = PurchaseInvoice::with(['supplier', 'items.item.unit'])
+            ->whereIn('status', ['unpaid', 'partial'])
+            ->latest()
+            ->get();
         $cashAccounts = ChartOfAccount::where('is_cash_or_bank', true)->where('is_active', true)->get();
 
         $selectedInvoiceId = $request->query('purchase_invoice_id');
@@ -861,19 +1225,33 @@ class ProcurementController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.koli' => [$this->koliValidationRule()],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
         ]);
 
         $return = DB::transaction(function () use ($request, $inventoryService, $journalService) {
-            $returnNo = 'PRET-'.date('Ymd').'-'.str_pad(PurchaseReturn::count() + 1, 4, '0', STR_PAD_LEFT);
-
-            $subtotal = 0;
-            foreach ($request->items as $itemData) {
-                $subtotal += ($itemData['quantity'] * $itemData['unit_price']);
+            $linkedInvoice = null;
+            if ($request->refund_method === 'potong_hutang' && $request->filled('purchase_invoice_id')) {
+                $linkedInvoice = PurchaseInvoice::lockForUpdate()->findOrFail($request->purchase_invoice_id);
+                if (in_array($linkedInvoice->status, ['draft', 'cancelled'], true)) {
+                    throw ValidationException::withMessages([
+                        'purchase_invoice_id' => 'Faktur pembelian berstatus draft atau dibatalkan tidak dapat digunakan untuk retur potong hutang.',
+                    ]);
+                }
             }
 
+            $returnNo = 'PRET-'.date('Ymd').'-'.str_pad(PurchaseReturn::count() + 1, 4, '0', STR_PAD_LEFT);
+
+            $subtotal = 0.0;
+            foreach ($request->items as $itemData) {
+                $qty = (float) $itemData['quantity'];
+                $price = (float) $itemData['unit_price'];
+                $subtotal += round($qty * $price, 2);
+            }
+            $subtotal = round($subtotal, 2);
+
             $taxRate = (float) ($request->tax_rate ?? 0);
-            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : (float) ($request->tax_amount ?? 0);
+            $taxAmount = $taxRate > 0 ? round($subtotal * ($taxRate / 100), 2) : round((float) ($request->tax_amount ?? 0), 2);
             $grandTotal = round($subtotal + $taxAmount, 2);
 
             $purchaseReturn = PurchaseReturn::create([
@@ -933,7 +1311,7 @@ class ProcurementController extends Controller
                     ?: ChartOfAccount::where('code', '1201')->first()?->id;
 
                 if ($invAccId) {
-                    $categoryCredits[$invAccId] = ($categoryCredits[$invAccId] ?? 0) + $lineTotal;
+                    $categoryCredits[$invAccId] = round(($categoryCredits[$invAccId] ?? 0.0) + $lineTotal, 2);
                 }
             }
 
@@ -989,15 +1367,12 @@ class ProcurementController extends Controller
             $purchaseReturn->update(['journal_id' => $journal->id]);
 
             // Adjust invoice remaining balance if linked
-            if ($request->purchase_invoice_id && $request->refund_method === 'potong_hutang') {
-                $inv = PurchaseInvoice::find($request->purchase_invoice_id);
-                if ($inv) {
-                    $newPaid = $inv->paid_amount + $grandTotal;
-                    $inv->update([
-                        'paid_amount' => $newPaid,
-                        'status' => $newPaid >= $inv->grand_total ? 'paid' : 'partial',
-                    ]);
-                }
+            if ($linkedInvoice) {
+                $newPaid = (float) $linkedInvoice->paid_amount + $grandTotal;
+                $linkedInvoice->update([
+                    'paid_amount' => $newPaid,
+                    'status' => $newPaid >= (float) $linkedInvoice->grand_total ? 'paid' : 'partial',
+                ]);
             }
 
             return $purchaseReturn;

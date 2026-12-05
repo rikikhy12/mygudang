@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChartOfAccount;
 use App\Models\Contact;
 use App\Models\GoodsReceipt;
 use App\Models\Item;
@@ -92,10 +93,28 @@ class DirectGoodsReceiptWorkflowTest extends TestCase
         $this->assertEquals(75.50, (float) $meatItem->current_stock);
         $this->assertEquals(3.00, (float) $meatItem->current_koli);
 
-        // 6. Verify Accounting Journal
+        // 6. Verify Accounting Journal (Debits Inventory 1201, Credits Unbilled GRN 1301; never 2001 Hutang at GRN)
         $this->assertNotNull($grn->journal_id);
         $this->assertEquals(8305000, (float) $grn->journal->total_debit);
         $this->assertEquals(8305000, (float) $grn->journal->total_credit);
+
+        $invAcc = ChartOfAccount::where('code', '1201')->firstOrFail();
+        $unbilledAcc = ChartOfAccount::where('code', '1301')->firstOrFail();
+        $apAcc = ChartOfAccount::where('code', '2001')->firstOrFail();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $grn->journal_id,
+            'account_id' => $invAcc->id,
+            'type' => 'debit',
+            'amount' => 8305000,
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $grn->journal_id,
+            'account_id' => $unbilledAcc->id,
+            'type' => 'credit',
+            'amount' => 8305000,
+        ]);
+        $this->assertEquals(0.0, $apAcc->calculateBalance());
 
         // 7. Verify Index and Show Pages Render Seamlessly
         $indexResponse = $this->actingAs($admin)->get(route('procurement.grn.index'));
@@ -137,5 +156,24 @@ class DirectGoodsReceiptWorkflowTest extends TestCase
         $this->assertNotNull($invoice);
         $this->assertEquals($grn->id, $invoice->goods_receipt_id);
         $this->assertEquals(8305000, (float) $invoice->grand_total);
+        $this->assertEquals('unpaid', $invoice->status);
+        $this->assertNotNull($invoice->confirmed_at);
+        $this->assertNotNull($invoice->journal_id);
+
+        // Verify Purchase Invoice confirmation clears Unbilled GRN (1301) and records Hutang Usaha (2001)
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $invoice->journal_id,
+            'account_id' => $unbilledAcc->id,
+            'type' => 'debit',
+            'amount' => 8305000,
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $invoice->journal_id,
+            'account_id' => $apAcc->id,
+            'type' => 'credit',
+            'amount' => 8305000,
+        ]);
+        $this->assertEquals(8305000.0, $apAcc->calculateBalance());
+        $this->assertEquals(0.0, $unbilledAcc->calculateBalance());
     }
 }

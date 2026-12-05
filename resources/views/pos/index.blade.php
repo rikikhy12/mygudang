@@ -223,6 +223,7 @@
                     $margin = $item->branch_margin ?? $item->getEffectiveMinMarginPercent();
                     $minPrice = $item->branch_min_price ?? 0;
                     $itemStock = $item->branch_stock ?? (float) $item->current_stock;
+                    $itemKoli = $item->branch_koli ?? (float) ($item->current_koli ?? 0);
                 @endphp
                 <div class="col-6 col-md-4 col-xl-3 product-item-col" data-id="{{ $item->id }}" data-category="{{ $item->category_id }}" data-name="{{ strtolower($item->name) }}" data-code="{{ strtolower($item->code) }}" data-barcode="{{ strtolower($item->barcode ?? '') }}">
                     <div class="pos-product-card p-2 h-100 d-flex flex-column justify-content-between rounded-3 border" onclick="addToCart({{ $item->id }}, '{{ addslashes($item->name) }}', '{{ $item->code }}', {{ $itemPrice }}, {{ $itemStock }}, '{{ $item->unit->symbol ?? '' }}', {{ $isService ? 'true' : 'false' }}, {{ $minPrice }}, {{ $margin }}, {{ $isBundle ? 'true' : 'false' }}, {{ $allowChangePrice ? 'true' : 'false' }})">
@@ -246,7 +247,10 @@
                                     @elseif($isBundle)
                                         Paket
                                     @else
-                                        {{ number_format($itemStock, 0) }} {{ $item->unit->symbol ?? '' }}
+                                        {{ fmod(round((float) $itemStock, 2), 1.0) === 0.0 ? number_format((float) $itemStock, 0, ',', '.') : rtrim(rtrim(number_format((float) $itemStock, 2, ',', '.'), '0'), ',') }} {{ $item->unit->symbol ?? '' }}
+                                        @if($itemKoli > 0)
+                                            &bull; {{ fmod(round((float) $itemKoli, 2), 1.0) === 0.0 ? number_format((float) $itemKoli, 0, ',', '.') : rtrim(rtrim(number_format((float) $itemKoli, 2, ',', '.'), '0'), ',') }} Koli
+                                        @endif
                                     @endif
                                 </span>
                             </div>
@@ -984,7 +988,7 @@
                 code: code,
                 price: price,
                 qty: 1,
-                koli: 1,
+                koli: 0,
                 stock: stock,
                 unit: unit,
                 isService: isService,
@@ -1064,7 +1068,12 @@
     function updateCartKoli(id, val) {
         const item = cart.find(i => i.id === id);
         if (item) {
-            item.koli = val !== '' ? (parseFloat(val) || 0) : null;
+            if (val === '' || val === null || val === undefined) {
+                item.koli = null;
+            } else {
+                const parsed = parseFloat(val);
+                item.koli = Number.isNaN(parsed) ? 0 : Math.max(0, Math.round(parsed * 100) / 100);
+            }
             renderCartSummary();
         }
     }
@@ -1102,7 +1111,7 @@
 
         let html = '';
         cart.forEach(item => {
-            const lineTotal = item.qty * item.price;
+            const lineTotal = Math.round((item.qty * item.price) * 100) / 100;
             html += `
                 <tr class="align-top border-bottom border-gray-200" id="cart_row_${item.id}">
                     <td class="ps-1 py-2">
@@ -1118,7 +1127,7 @@
                         `}
                         <div class="d-flex align-items-center gap-1 mt-1">
                             <span class="fs-9 fw-bold text-primary">Koli:</span>
-                            <input type="number" min="0" step="1" class="form-control form-control-sm text-center py-0 px-1 border-primary" style="width: 48px; height: 22px; font-size: 11px;" value="${item.koli !== null && item.koli !== undefined ? item.koli : ''}" placeholder="-" oninput="updateCartKoli(${item.id}, this.value)" title="Jumlah Box / Koli">
+                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-center py-0 px-1 border-primary" style="width: 56px; height: 22px; font-size: 11px;" value="${item.koli !== null && item.koli !== undefined ? item.koli : ''}" placeholder="0" oninput="updateCartKoli(${item.id}, this.value)" title="Jumlah Box / Koli (Independen, tidak mengalikan harga)">
                         </div>
                     </td>
                     <td class="text-center py-2">
@@ -1126,12 +1135,12 @@
                             <button type="button" class="btn btn-icon btn-light btn-xs p-0 w-20px h-20px rounded" onclick="updateCartQty(${item.id}, -1)">
                                 <i class="bi bi-dash fs-8"></i>
                             </button>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-center p-0 fw-bold fs-7" style="width: 52px; height: 24px;" value="${item.qty}" onchange="setCartQty(${item.id}, this.value)" title="Kuantitas (KG / Satuan)">
+                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-center p-0 fw-bold fs-7" style="width: 56px; height: 24px;" value="${item.qty}" onchange="setCartQty(${item.id}, this.value)" title="Kuantitas (${item.unit || 'Kg'}) - Pengali Harga">
                             <button type="button" class="btn btn-icon btn-light btn-xs p-0 w-20px h-20px rounded" onclick="updateCartQty(${item.id}, 1)">
                                 <i class="bi bi-plus fs-8"></i>
                             </button>
                         </div>
-                        <div class="fs-9 text-muted mt-0.5">${item.unit || ''}</div>
+                        <div class="fs-9 text-muted mt-0.5 fw-semibold">${item.unit || 'Kg'} (Pengali Harga)</div>
                     </td>
                     <td class="text-end fw-bold text-gray-900 py-2 line-total-cell">${formatRupiah(lineTotal)}</td>
                     <td class="text-end pe-1 py-2">
@@ -1162,9 +1171,12 @@
             if (item.koli) totalKoli += (parseFloat(item.koli) || 0);
         });
 
+        totalQty = Math.round(totalQty * 100) / 100;
+        totalKoli = Math.round(totalKoli * 100) / 100;
+
         let text = `${totalQty % 1 === 0 ? totalQty : totalQty.toFixed(2)} Qty (${cart.length} Item)`;
         if (totalKoli > 0) {
-            text += ` &bull; <span class="badge badge-light-primary text-primary fw-bold fs-8">${totalKoli} Koli</span>`;
+            text += ` &bull; <span class="badge badge-light-primary text-primary fw-bold fs-8">${totalKoli % 1 === 0 ? totalKoli : totalKoli.toFixed(2)} Koli</span>`;
         }
         countText.innerHTML = text;
     }
@@ -1172,8 +1184,9 @@
     function calculateCartTotals() {
         let subtotal = 0;
         cart.forEach(item => {
-            subtotal += (item.qty * item.price);
+            subtotal += Math.round((item.qty * item.price) * 100) / 100;
         });
+        subtotal = Math.round(subtotal * 100) / 100;
 
         const discount = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
         const taxRate = parseFloat(document.getElementById('cartTaxRateInput').value) || 0;
@@ -1576,7 +1589,7 @@
             items: cart.map(i => ({
                 item_id: i.id,
                 quantity: i.qty,
-                koli: i.koli || null,
+                koli: i.koli !== null && i.koli !== '' ? i.koli : null,
                 unit_price: i.price
             })),
             _token: '{{ csrf_token() }}'

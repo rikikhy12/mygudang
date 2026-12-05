@@ -11,13 +11,21 @@
         </a>
     </div>
 
-    <div class="d-flex gap-2">
-        @if($invoice->status !== 'paid')
+    <div class="d-flex gap-2 flex-wrap">
+        @if($invoice->status === 'draft')
+            <form method="POST" action="{{ route('procurement.invoices.confirm', $invoice->id) }}" class="d-inline">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i> Konfirmasi Faktur &amp; Catat Hutang
+                </button>
+            </form>
+        @endif
+        @if(!in_array($invoice->status, ['paid', 'cancelled'], true))
             <a href="{{ route('procurement.invoices.edit', $invoice->id) }}" class="btn btn-sm btn-primary">
                 <i class="bi bi-pencil-square me-1"></i> Edit Faktur Tagihan
             </a>
         @endif
-        @if($invoice->remaining_balance > 0)
+        @if($invoice->isConfirmed() && $invoice->remaining_balance > 0)
             <a href="{{ route('finance.cash-out.create', ['purchase_invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-danger">
                 <i class="bi bi-cash me-1"></i> Bayar Kas Keluar
             </a>
@@ -37,9 +45,13 @@
             </div>
         </div>
         <div>
-            @if($invoice->status == 'paid')
+            @if($invoice->status === 'draft')
+                <span class="badge badge-light-secondary fw-bold px-3 py-2">Draft (Belum Konfirmasi Hutang)</span>
+            @elseif($invoice->status === 'cancelled')
+                <span class="badge badge-light-dark fw-bold px-3 py-2">Dibatalkan</span>
+            @elseif($invoice->status === 'paid')
                 <span class="badge badge-light-success fw-bold px-3 py-2">Lunas (Paid)</span>
-            @elseif($invoice->status == 'partial')
+            @elseif($invoice->status === 'partial')
                 <span class="badge badge-light-warning fw-bold px-3 py-2">Sebagian (Partial)</span>
             @else
                 <span class="badge badge-light-danger fw-bold px-3 py-2">Belum Dibayar (Unpaid)</span>
@@ -64,21 +76,34 @@
                         PO: @if($invoice->purchaseOrder)<a href="{{ route('procurement.po.show', $invoice->purchase_order_id) }}" class="text-primary fw-bold">{{ $invoice->purchaseOrder->po_number }}</a>@else - @endif
                     </div>
                     <div class="fs-7 text-gray-700 mt-1">
-                        GRN: @if($invoice->goodsReceipt)<a href="{{ route('procurement.grn.show', $invoice->goods_receipt_id) }}" class="text-primary fw-bold">{{ $invoice->goodsReceipt->grn_number }}</a>@else - @endif
+                        GRN: @if($invoice->goodsReceipt)<a href="{{ route('procurement.grn.show', $invoice->goods_receipt_id) }}" class="text-primary fw-bold">{{ $invoice->goodsReceipt->grn_number }}</a>@else <span class="badge badge-light-primary fs-8">Direct (Tanpa GRN)</span> @endif
+                    </div>
+                    <div class="fs-7 text-gray-700 mt-1">
+                        Gudang: <strong>{{ $invoice->warehouse?->name ?? $invoice->goodsReceipt?->warehouse?->name ?? '-' }}</strong>
                     </div>
                 </div>
             </div>
 
             <div class="col-md-4">
                 <div class="bg-light-primary p-3 rounded-3 h-100 border border-primary border-dashed">
-                    <div class="fs-8 fw-bold text-primary text-uppercase">Jurnal Hutang Usaha</div>
+                    <div class="fs-8 fw-bold text-primary text-uppercase">Jurnal &amp; Konfirmasi Hutang</div>
                     @if($invoice->journal)
                         <div class="fs-6 fw-bold text-success mt-1">
                             <a href="{{ route('accounting.journals.show', $invoice->journal_id) }}" class="text-success">{{ $invoice->journal->journal_number }}</a>
                         </div>
                         <div class="fs-7 text-muted mt-1">Terposting ke Buku Besar</div>
+                    @elseif($invoice->isDraft())
+                        <div class="fs-7 text-warning fw-semibold mt-1">Belum dikonfirmasi (Hutang usaha &amp; jurnal belum dicatat)</div>
                     @else
                         <div class="fs-7 text-muted mt-1">-</div>
+                    @endif
+                    @if($invoice->confirmed_at)
+                        <div class="fs-8 text-muted mt-2">
+                            Dikonfirmasi: <strong>{{ $invoice->confirmed_at->format('d/m/Y H:i') }}</strong>
+                            @if($invoice->confirmedBy)
+                                oleh <strong>{{ $invoice->confirmedBy->name }}</strong>
+                            @endif
+                        </div>
                     @endif
                 </div>
             </div>
@@ -101,8 +126,8 @@
                     <tr>
                         <td class="ps-3">{{ $idx + 1 }}</td>
                         <td><strong class="text-gray-900">{{ $item->item->code }}</strong> - {{ $item->item->name }}</td>
-                        <td class="text-center">{{ number_format($item->quantity, 0) }} {{ $item->item->unit->symbol }}</td>
-                        <td class="text-center fw-bold text-primary">{{ $item->koli ?: '-' }}</td>
+                        <td class="text-center">{{ abs(round((float) $item->quantity, 2) - round((float) $item->quantity)) < 0.001 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }} {{ $item->item->unit->symbol }}</td>
+                        <td class="text-center fw-bold text-primary">{{ ($item->koli !== null && $item->koli !== '') ? $item->koli : '-' }}</td>
                         <td class="text-end">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
                         <td class="text-end pe-3 fw-bold text-gray-900">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
                     </tr>

@@ -7,7 +7,11 @@
 @section('doc_number', $invoice->invoice_number)
 
 @section('doc_status')
-    @if($invoice->status === 'paid')
+    @if($invoice->status === 'draft')
+        <span class="doc-status-badge" style="background: #f1f5f9; color: #475569;">Draft (Belum Konfirmasi Hutang)</span>
+    @elseif($invoice->status === 'cancelled')
+        <span class="doc-status-badge" style="background: #e2e8f0; color: #1e293b;">Dibatalkan (CANCELLED)</span>
+    @elseif($invoice->status === 'paid')
         <span class="doc-status-badge badge-success">Lunas (PAID)</span>
     @elseif($invoice->status === 'partial')
         <span class="doc-status-badge badge-warning">Sebagian (PARTIAL)</span>
@@ -44,9 +48,13 @@
                     <span>Dokumen Penerimaan (GRN):</span>
                     <strong>{{ $invoice->goodsReceipt ? $invoice->goodsReceipt->grn_number : '-' }}</strong>
                 </div>
-                <div style="display: flex; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
                     <span>Purchase Order (PO):</span>
                     <strong>{{ $invoice->purchaseOrder ? $invoice->purchaseOrder->po_number : '-' }}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span>Konfirmasi Hutang:</span>
+                    <strong>{{ $invoice->confirmed_at ? $invoice->confirmed_at->format('d/m/Y H:i') : 'Belum Dikonfirmasi' }}</strong>
                 </div>
             </div>
         </div>
@@ -73,8 +81,8 @@
                     <div style="font-size: 11px; color: #64748b;">Kode: {{ $item->item->code }}</div>
                 </td>
                 <td class="text-center">{{ $item->item->unit ? $item->item->unit->symbol : 'PCS' }}</td>
-                <td class="text-center font-bold">{{ number_format($item->quantity, 0, ',', '.') }}</td>
-                <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
+                <td class="text-center font-bold">{{ abs(round((float) $item->quantity, 2) - round((float) $item->quantity)) < 0.001 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
+                <td class="text-center font-bold" style="color: #2563eb;">{{ ($item->koli !== null && $item->koli !== '') ? $item->koli : '-' }}</td>
                 <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
                 <td class="text-right font-bold">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
             </tr>
@@ -122,7 +130,7 @@
     <div class="signatures-grid">
         <div class="sig-box">
             <div class="sig-title">Verifikator Tagihan (AP)</div>
-            <div class="sig-name">{{ $invoice->createdBy ? $invoice->createdBy->name : 'Staff Akuntansi' }}</div>
+            <div class="sig-name">{{ $invoice->creator ? $invoice->creator->name : 'Staff Akuntansi' }}</div>
             <div class="sig-role">Accounts Payable Officer</div>
         </div>
         <div class="sig-box">

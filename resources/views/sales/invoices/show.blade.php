@@ -102,7 +102,7 @@
                     <tr>
                         <td class="ps-3">{{ $idx + 1 }}</td>
                         <td><strong class="text-gray-900">{{ $item->item->code }}</strong> - {{ $item->item->name }}</td>
-                        <td class="text-center">{{ number_format($item->quantity, 0) }} {{ $item->item->unit->symbol }}</td>
+                        <td class="text-center">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }} {{ $item->item->unit->symbol }}</td>
                         <td class="text-center fw-bold text-primary">{{ $item->koli ?: '-' }}</td>
                         <td class="text-end">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
                         <td class="text-end pe-3 fw-bold text-gray-900">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>

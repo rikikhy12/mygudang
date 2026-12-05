@@ -90,10 +90,10 @@
                         <thead>
                             <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                 <th class="ps-4 py-3" style="min-width: 280px;">Barang / Layanan Jasa</th>
-                                <th class="text-center" style="width: 110px;">Jumlah (Qty)</th>
-                                <th class="text-center" style="width: 120px;">Koli (Ket)</th>
-                                <th class="text-end" style="width: 180px;">Harga Jual Satuan (Rp)</th>
-                                <th class="text-end" style="width: 180px;">Subtotal</th>
+                                <th class="text-center" style="width: 130px;">Qty (Kg / Satuan)</th>
+                                <th class="text-center" style="width: 130px;">Koli (Independen)</th>
+                                <th class="text-end" style="width: 180px;">Harga Jual / Satuan (Rp)</th>
+                                <th class="text-end" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
                                 <th class="text-center pe-4" style="width: 60px;">Aksi</th>
                             </tr>
                         </thead>
@@ -246,7 +246,7 @@
                                 <td><span class="badge badge-light-secondary fs-9">{{ $it->category->name ?? 'Umum' }}</span></td>
                                 <td class="text-center">
                                     <span class="badge {{ $it->current_stock > 0 ? 'badge-light-success' : 'badge-light-danger' }} fs-9">
-                                        {{ number_format($it->current_stock, 0) }} {{ $it->unit->symbol ?? '' }}
+                                        {{ fmod(round((float) $it->current_stock, 2), 1.0) === 0.0 ? number_format((float) $it->current_stock, 0, ',', '.') : rtrim(rtrim(number_format((float) $it->current_stock, 2, ',', '.'), '0'), ',') }} {{ $it->unit->symbol ?? '' }}
                                     </span>
                                 </td>
                                 <td class="text-end fw-bold text-gray-900">Rp {{ number_format($it->selling_price, 0, ',', '.') }}</td>
@@ -328,7 +328,7 @@
             const qty = parseFloat(tr.querySelector('.qty-input')?.value) || 0;
             const priceInput = tr.querySelector('.price-input');
             const price = parseFloat(priceInput?.value) || 0;
-            const line = qty * price;
+            const line = Math.round((qty * price) * 100) / 100;
             const lineTotalEl = tr.querySelector('.line-total');
             if (lineTotalEl) lineTotalEl.value = formatRupiah(line);
             subtotal += line;

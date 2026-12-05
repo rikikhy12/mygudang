@@ -36,7 +36,7 @@ class DirectApArWorkflowTest extends TestCase
         // View create page should work smoothly and return 200
         $viewResponse = $this->actingAs($admin)->get(route('procurement.invoices.create'));
         $viewResponse->assertStatus(200);
-        $viewResponse->assertSee('Input Tagihan Langsung (Tanpa GRN/PO)');
+        $viewResponse->assertSee('Input Tagihan Langsung');
 
         // Direct Store Tagihan AP
         $response = $this->actingAs($admin)->post(route('procurement.invoices.store'), [
@@ -85,7 +85,7 @@ class DirectApArWorkflowTest extends TestCase
         // View create page should return 200
         $viewResponse = $this->actingAs($admin)->get(route('sales.invoices.create'));
         $viewResponse->assertStatus(200);
-        $viewResponse->assertSee('Input Faktur AR Langsung (Tanpa DO/SO)');
+        $viewResponse->assertSee('Input Faktur AR Langsung');
 
         // Direct Store Faktur Penjualan (AR)
         $response = $this->actingAs($admin)->post(route('sales.invoices.store'), [

@@ -155,10 +155,10 @@
                             <thead>
                                 <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                     <th class="ps-4 py-3">Kode & Nama Barang</th>
-                                    <th class="text-center" style="width: 110px;">Qty Faktur</th>
-                                    <th class="text-center" style="width: 110px;">Koli (Ket)</th>
-                                    <th class="text-end" style="width: 180px;">Harga Jual Satuan</th>
-                                    <th class="text-end pe-4" style="width: 180px;">Subtotal Baris</th>
+                                    <th class="text-center" style="width: 140px;">Qty (Kg / Satuan)</th>
+                                    <th class="text-center" style="width: 120px;">Koli (Independen)</th>
+                                    <th class="text-end" style="width: 180px;">Harga Jual / Satuan</th>
+                                    <th class="text-end pe-4" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
                                 </tr>
                             </thead>
                             <tbody class="text-gray-700 fw-semibold">
@@ -181,10 +181,13 @@
                                         @endif
                                     </td>
                                     <td>
-                                        <input type="number" step="0.01" min="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="{{ $dItem->quantity }}" required>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="{{ $dItem->quantity }}" required>
+                                            <span class="input-group-text bg-light border-0 text-muted fs-9">{{ $dItem->item->unit->symbol ?? 'Kg' }}</span>
+                                        </div>
                                     </td>
                                     <td>
-                                        <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ $dItem->koli }}" placeholder="Koli">
+                                        <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ $dItem->koli }}" placeholder="e.g. 2.5 / 2 Bal">
                                     </td>
                                     <td>
                                         <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end {{ !$canChange ? 'bg-light text-muted' : 'border-success' }}" value="{{ $sellingPrice }}" required {{ !$canChange ? 'readonly' : '' }} title="{{ $canChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master' }}">
@@ -204,10 +207,10 @@
                             <thead>
                                 <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                     <th class="ps-4 py-3" style="min-width: 250px;">Pilih Barang / Jasa</th>
-                                    <th class="text-center" style="width: 110px;">Qty</th>
-                                    <th class="text-center" style="width: 110px;">Koli (Ket)</th>
-                                    <th class="text-end" style="width: 180px;">Harga Jual Satuan (Rp)</th>
-                                    <th class="text-end" style="width: 180px;">Subtotal (Rp)</th>
+                                    <th class="text-center" style="width: 140px;">Qty (Kg / Satuan)</th>
+                                    <th class="text-center" style="width: 120px;">Koli (Independen)</th>
+                                    <th class="text-end" style="width: 180px;">Harga Jual / Satuan (Rp)</th>
+                                    <th class="text-end" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
                                     <th class="text-center pe-4" style="width: 60px;">Aksi</th>
                                 </tr>
                             </thead>
@@ -291,16 +294,20 @@
         let optionsHtml = '<option value="">-- Pilih Barang / Jasa --</option>';
         itemsData.forEach(item => {
             const isSel = (item.id == selectedItemId) ? 'selected' : '';
-            const unitName = item.unit ? item.unit.name : 'Unit';
+            const unitName = item.unit ? (item.unit.symbol || item.unit.name) : 'Unit';
             const typeLabel = item.item_type === 'bundle' ? ' [Paket]' : (item.type === 'service' ? ' [Jasa]' : '');
             const canChangeFlag = item.allow_change_price ? '1' : '0';
-            optionsHtml += `<option value="${item.id}" data-price="${item.selling_price}" data-allow-change-price="${canChangeFlag}" ${isSel}>${item.code} - ${item.name}${typeLabel} (${unitName})</option>`;
+            optionsHtml += `<option value="${item.id}" data-price="${item.selling_price}" data-unit="${unitName}" data-allow-change-price="${canChangeFlag}" ${isSel}>${item.code} - ${item.name}${typeLabel} (${unitName})</option>`;
         });
 
         let initialAllowChange = false;
+        let initialUnit = 'Unit';
         if (selectedItemId) {
             const found = itemsData.find(i => i.id == selectedItemId);
-            if (found && found.allow_change_price) initialAllowChange = true;
+            if (found) {
+                if (found.allow_change_price) initialAllowChange = true;
+                if (found.unit) initialUnit = found.unit.symbol || found.unit.name || 'Unit';
+            }
         }
 
         const tr = document.createElement('tr');
@@ -312,10 +319,13 @@
                 </select>
             </td>
             <td>
-                <input type="number" step="0.01" min="0.01" name="items[${rowCount}][quantity]" class="form-control form-control-solid form-control-sm text-center qty-calc" value="${qty}" required oninput="recomputeInvoice()">
+                <div class="input-group input-group-sm">
+                    <input type="number" step="0.01" min="0.01" name="items[${rowCount}][quantity]" class="form-control form-control-solid form-control-sm text-center qty-calc" value="${qty}" required oninput="recomputeInvoice()">
+                    <span class="input-group-text bg-light border-0 text-muted fs-9 unit-label" id="unit_label_${rowCount}">${initialUnit}</span>
+                </div>
             </td>
             <td>
-                <input type="text" name="items[${rowCount}][koli]" class="form-control form-control-solid form-control-sm text-center" placeholder="e.g. 5 Koli">
+                <input type="text" name="items[${rowCount}][koli]" class="form-control form-control-solid form-control-sm text-center" placeholder="e.g. 2.5 / 2 Bal">
             </td>
             <td>
                 <input type="number" step="0.01" min="0" name="items[${rowCount}][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc ${!initialAllowChange ? 'bg-light text-muted' : 'border-success'}" id="price_${rowCount}" value="${price}" required oninput="recomputeInvoice()" ${!initialAllowChange ? 'readonly' : ''} title="${initialAllowChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master'}">
@@ -367,7 +377,12 @@
     function onItemChange(selectEl, idx) {
         const selectedOption = selectEl.options[selectEl.selectedIndex];
         const defaultPrice = selectedOption ? (selectedOption.getAttribute('data-price') || 0) : 0;
+        const unitLabel = selectedOption ? (selectedOption.getAttribute('data-unit') || 'Unit') : 'Unit';
         const allowChangePrice = selectedOption ? (selectedOption.getAttribute('data-allow-change-price') === '1') : false;
+        const unitEl = document.getElementById(`unit_label_${idx}`);
+        if (unitEl) {
+            unitEl.innerText = unitLabel;
+        }
         const priceInput = document.getElementById(`price_${idx}`);
         if (priceInput) {
             priceInput.value = defaultPrice;
@@ -391,7 +406,7 @@
         document.querySelectorAll('tbody tr').forEach(tr => {
             const q = parseFloat(tr.querySelector('.qty-calc')?.value) || 0;
             const p = parseFloat(tr.querySelector('.price-calc')?.value) || 0;
-            const line = q * p;
+            const line = Math.round((q * p) * 100) / 100;
             subtotal += line;
             const totalEl = tr.querySelector('.line-total');
             if (totalEl) totalEl.value = formatRupiah(line);

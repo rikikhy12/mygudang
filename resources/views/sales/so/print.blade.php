@@ -68,7 +68,7 @@
                     <div style="font-size: 11px; color: #64748b;">Kode SKU: {{ $item->item->code }}</div>
                 </td>
                 <td class="text-center">{{ $item->item->unit ? $item->item->unit->symbol : 'PCS' }}</td>
-                <td class="text-center font-bold">{{ number_format($item->quantity, 0, ',', '.') }}</td>
+                <td class="text-center font-bold">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
                 <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
                 <td class="text-right font-bold">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>

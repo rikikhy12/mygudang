@@ -36,7 +36,7 @@
                     <div class="text-success fw-bolder fs-2hx">
                         {{ number_format($item->current_stock, 2, ',', '.') }} <span class="fs-5">{{ $item->unit->symbol }}</span>
                         @if(($item->current_koli ?? 0) > 0)
-                            <span class="badge badge-light-success fs-7 ms-2 align-middle">{{ number_format($item->current_koli, 0) }} Bal/Koli</span>
+                            <span class="badge badge-light-success fs-7 ms-2 align-middle">{{ fmod(round((float) $item->current_koli, 2), 1.0) === 0.0 ? number_format((float) $item->current_koli, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->current_koli, 2, ',', '.'), '0'), ',') }} Bal/Koli</span>
                         @endif
                     </div>
                 </div>
@@ -83,7 +83,7 @@
                                 @if($ledger->type == 'in')
                                     <div class="text-success fw-bolder fs-6">+{{ number_format($ledger->quantity, 2, ',', '.') }} {{ $item->unit->symbol }}</div>
                                     @if($ledger->koli > 0)
-                                        <span class="badge badge-light-success fs-9 fw-bold">+{{ number_format($ledger->koli, 0) }} Bal/Koli</span>
+                                        <span class="badge badge-light-success fs-9 fw-bold">+{{ fmod(round((float) $ledger->koli, 2), 1.0) === 0.0 ? number_format((float) $ledger->koli, 0, ',', '.') : rtrim(rtrim(number_format((float) $ledger->koli, 2, ',', '.'), '0'), ',') }} Bal/Koli</span>
                                     @endif
                                 @else
                                     <span class="text-muted">-</span>
@@ -93,7 +93,7 @@
                                 @if($ledger->type == 'out')
                                     <div class="text-danger fw-bolder fs-6">-{{ number_format($ledger->quantity, 2, ',', '.') }} {{ $item->unit->symbol }}</div>
                                     @if($ledger->koli > 0)
-                                        <span class="badge badge-light-danger fs-9 fw-bold">-{{ number_format($ledger->koli, 0) }} Bal/Koli</span>
+                                        <span class="badge badge-light-danger fs-9 fw-bold">-{{ fmod(round((float) $ledger->koli, 2), 1.0) === 0.0 ? number_format((float) $ledger->koli, 0, ',', '.') : rtrim(rtrim(number_format((float) $ledger->koli, 2, ',', '.'), '0'), ',') }} Bal/Koli</span>
                                     @endif
                                 @else
                                     <span class="text-muted">-</span>
@@ -104,7 +104,7 @@
                                     {{ number_format($ledger->current_stock_after, 2, ',', '.') }} {{ $item->unit->symbol }}
                                 </div>
                                 @if($ledger->current_koli_after > 0)
-                                    <span class="badge badge-light-primary fs-9 fw-bold">{{ number_format($ledger->current_koli_after, 0) }} Bal/Koli</span>
+                                    <span class="badge badge-light-primary fs-9 fw-bold">{{ fmod(round((float) $ledger->current_koli_after, 2), 1.0) === 0.0 ? number_format((float) $ledger->current_koli_after, 0, ',', '.') : rtrim(rtrim(number_format((float) $ledger->current_koli_after, 2, ',', '.'), '0'), ',') }} Bal/Koli</span>
                                 @endif
                             </td>
                             <td>Rp {{ number_format($ledger->unit_cost, 0, ',', '.') }}</td>

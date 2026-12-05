@@ -322,7 +322,10 @@ class Item extends Model
         }
 
         if ($koli > 0) {
-            $koliStr = (fmod($koli, 1) === 0.0) ? number_format($koli, 0) : number_format($koli, 2);
+            $roundedKoli = round($koli, 2);
+            $koliStr = (fmod($roundedKoli, 1.0) === 0.0)
+                ? number_format($roundedKoli, 0, ',', '.')
+                : rtrim(rtrim(number_format($roundedKoli, 2, ',', '.'), '0'), ',');
 
             return "{$koliStr} Bal/Koli (".number_format($kg, 2, ',', '.')." {$unitName})";
         }

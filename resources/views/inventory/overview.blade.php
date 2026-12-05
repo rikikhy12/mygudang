@@ -79,7 +79,7 @@
                             <div class="d-flex flex-column gap-1">
                                 <span class="fw-bolder fs-6 {{ $stock <= $item->min_stock ? 'text-danger' : 'text-success' }}">
                                     @if($koliStock > 0)
-                                        <span class="badge badge-light-primary fw-bold fs-7 me-1">{{ number_format($koliStock, 0) }} Bal/Koli</span>
+                                        <span class="badge badge-light-primary fw-bold fs-7 me-1">{{ fmod(round((float) $koliStock, 2), 1.0) === 0.0 ? number_format((float) $koliStock, 0, ',', '.') : rtrim(rtrim(number_format((float) $koliStock, 2, ',', '.'), '0'), ',') }} Bal/Koli</span>
                                     @endif
                                     {{ number_format($stock, 2, ',', '.') }} {{ $item->unit->symbol }}
                                 </span>
@@ -88,7 +88,7 @@
                                 @endif
                             </div>
                         </td>
-                        <td>{{ number_format($item->min_stock, 0) }}</td>
+                        <td>{{ fmod(round((float) $item->min_stock, 2), 1.0) === 0.0 ? number_format((float) $item->min_stock, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->min_stock, 2, ',', '.'), '0'), ',') }}</td>
                         <td>Rp {{ number_format($item->purchase_price, 0, ',', '.') }}</td>
                         <td><span class="text-gray-900 fw-bolder">Rp {{ number_format($val, 0, ',', '.') }}</span></td>
                         <td>

@@ -35,14 +35,23 @@
     @endif
 
     <div class="card shadow-sm border-0">
-        <div class="card-header border-bottom py-4 px-6">
+        <div class="card-header border-bottom py-4 px-6 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="card-title d-flex flex-column align-items-start m-0">
                 <h3 class="fw-bold text-gray-800 m-0 fs-5 d-flex align-items-center gap-2">
                     <i class="bi bi-pencil-square text-primary fs-3"></i> Edit Tagihan Pembelian: {{ $invoice->invoice_number }}
                 </h3>
                 <span class="text-muted fs-7 fw-normal mt-1">
-                    Perbarui supplier, nomor faktur pemasok, tanggal jatuh tempo, dan rincian harga beli
+                    Perbarui supplier, gudang, nomor faktur pemasok, tanggal jatuh tempo, dan rincian harga beli
                 </span>
+            </div>
+            <div>
+                @if($invoice->status === 'draft')
+                    <span class="badge badge-light-secondary fw-bold px-3 py-2">Draft (Belum Konfirmasi Hutang)</span>
+                @elseif($invoice->status === 'partial')
+                    <span class="badge badge-light-warning fw-bold px-3 py-2">Sebagian (Partial)</span>
+                @else
+                    <span class="badge badge-light-danger fw-bold px-3 py-2">Belum Dibayar (Unpaid)</span>
+                @endif
             </div>
         </div>
 
@@ -105,9 +114,25 @@
                         <input type="number" step="0.01" name="tax_amount" id="taxAmountInput" class="form-control form-control-solid form-control-sm text-end" value="{{ $invoice->tax_amount }}" readonly>
                     </div>
 
-                    <div class="col-md-8">
+                    <div class="col-md-4">
+                        <label class="form-label fs-7 fw-semibold text-gray-700 {{ empty($invoice->goods_receipt_id) ? 'required' : '' }}">Gudang Penerimaan Stok</label>
+                        @if(empty($invoice->goods_receipt_id))
+                            <select name="warehouse_id" class="form-select form-select-solid form-select-sm" data-control="select2" required>
+                                @foreach($warehouses as $w)
+                                    <option value="{{ $w->id }}" {{ old('warehouse_id', $invoice->warehouse_id) == $w->id ? 'selected' : '' }}>
+                                        {{ $w->code }} - {{ $w->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @else
+                            <input type="hidden" name="warehouse_id" value="{{ $invoice->warehouse_id ?? $invoice->goodsReceipt?->warehouse_id }}">
+                            <input type="text" class="form-control form-control-solid form-control-sm fw-semibold" value="{{ $invoice->warehouse?->name ?? $invoice->goodsReceipt?->warehouse?->name ?? '-' }}" readonly>
+                        @endif
+                    </div>
+
+                    <div class="col-md-4">
                         <label class="form-label fs-7 fw-semibold text-gray-700">Catatan / Memo Tagihan</label>
-                        <input type="text" name="notes" class="form-control form-control-solid form-control-sm" placeholder="Keterangan tagihan, syarat pembayaran, atau memo..." value="{{ $invoice->notes }}">
+                        <input type="text" name="notes" class="form-control form-control-solid form-control-sm" placeholder="Keterangan tagihan, syarat pembayaran, atau memo..." value="{{ old('notes', $invoice->notes) }}">
                     </div>
                 </div>
 
@@ -131,15 +156,16 @@
                         <thead>
                             <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
                                 <th class="ps-4 py-3">Kode & Nama Barang</th>
-                                <th class="text-center" style="width: 150px;">Qty Tagihan</th>
-                                <th class="text-end" style="width: 200px;">Harga Satuan (Rp)</th>
-                                <th class="text-end pe-4" style="width: 200px;">Subtotal Baris</th>
+                                <th class="text-center" style="width: 140px;">Qty Tagihan</th>
+                                <th class="text-center" style="width: 130px;">Koli (Ket)</th>
+                                <th class="text-end" style="width: 190px;">Harga Satuan (Rp)</th>
+                                <th class="text-end pe-4" style="width: 190px;">Subtotal Baris</th>
                             </tr>
                         </thead>
                         <tbody class="text-gray-700 fw-semibold">
                             @foreach($invoice->items as $idx => $invItem)
                             @php 
-                                $line = $invItem->quantity * $invItem->unit_price; 
+                                $line = round((float) $invItem->quantity * (float) $invItem->unit_price, 2); 
                             @endphp
                             <tr>
                                 <td class="ps-4">
@@ -147,10 +173,13 @@
                                     <span class="fw-bold text-gray-900">{{ $invItem->item->code }}</span> - {{ $invItem->item->name }}
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm text-center qty-calc" value="{{ $invItem->quantity }}" required>
+                                    <input type="number" step="0.01" min="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm text-center qty-calc" value="{{ old("items.$idx.quantity", $invItem->quantity) }}" required>
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc" value="{{ $invItem->unit_price }}" required>
+                                    <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ old("items.$idx.koli", $invItem->koli) }}" placeholder="e.g. 2 Bal">
+                                </td>
+                                <td>
+                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc" value="{{ old("items.$idx.unit_price", $invItem->unit_price) }}" required>
                                 </td>
                                 <td class="pe-4">
                                     <input type="text" class="form-control form-control-solid form-control-sm text-end fw-bold line-total" readonly value="Rp {{ number_format($line, 0, ',', '.') }}">
@@ -186,13 +215,23 @@
                     </div>
                 </div>
 
+                @if($invoice->isDraft())
+                <div class="alert alert-info d-flex align-items-center p-4 mb-2 rounded-3 fs-7">
+                    <i class="bi bi-file-earmark-text fs-2 text-info me-3"></i>
+                    <div class="d-flex flex-column text-gray-800">
+                        <strong>Status Draft:</strong>
+                        <span>Perubahan pada faktur draft belum memengaruhi stok ataupun jurnal Hutang Usaha (2001) hingga faktur dikonfirmasi.</span>
+                    </div>
+                </div>
+                @else
                 <div class="alert alert-warning d-flex align-items-center p-4 mb-2 rounded-3 fs-7">
                     <i class="bi bi-info-circle fs-2 text-warning me-3"></i>
                     <div class="d-flex flex-column text-gray-800">
                         <strong>Sinkronisasi Jurnal Akuntansi:</strong>
-                        <span>Perubahan tagihan ini akan secara otomatis memperbarui jurnal Hutang Usaha (2001), Unbilled GRN (1301), dan PPN Masukan (2003).</span>
+                        <span>Perubahan tagihan ini akan memperbarui jurnal Hutang Usaha (2001), {{ $invoice->goods_receipt_id ? 'Unbilled GRN (1301)' : 'Persediaan (1201) & stok gudang' }}, dan PPN Masukan (1103 / 2003).</span>
                     </div>
                 </div>
+                @endif
             </div>
 
             <div class="card-footer bg-transparent border-top py-3 px-6 d-flex justify-content-end gap-2">
@@ -222,7 +261,7 @@
         document.querySelectorAll('tbody tr').forEach(tr => {
             const q = parseFloat(tr.querySelector('.qty-calc')?.value) || 0;
             const p = parseFloat(tr.querySelector('.price-calc')?.value) || 0;
-            const line = q * p;
+            const line = Math.round(q * p * 100) / 100;
             subtotal += line;
             const totalEl = tr.querySelector('.line-total');
             if (totalEl) totalEl.value = formatRupiah(line);

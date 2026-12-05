@@ -269,7 +269,7 @@ class FinancialReportService
         $asOf = Carbon::parse($asOfDate)->endOfDay();
 
         $invoices = SalesInvoice::with('customer')
-            ->where('status', '!=', 'paid')
+            ->whereIn('status', ['unpaid', 'partial'])
             ->whereDate('invoice_date', '<=', $asOfDate)
             ->get()
             ->filter(fn ($inv) => $inv->remaining_balance > 0.01);
@@ -353,7 +353,7 @@ class FinancialReportService
         $asOf = Carbon::parse($asOfDate)->endOfDay();
 
         $invoices = PurchaseInvoice::with('supplier')
-            ->where('status', '!=', 'paid')
+            ->whereIn('status', ['unpaid', 'partial'])
             ->whereDate('invoice_date', '<=', $asOfDate)
             ->get()
             ->filter(fn ($inv) => $inv->remaining_balance > 0.01);
