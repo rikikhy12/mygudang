@@ -51,7 +51,7 @@ class AppServiceProvider extends ServiceProvider
                         ->orderBy('order')
                         ->get();
                 } else {
-                    $menus = Cache::remember('app_sidebar_menus_v1', 300, function () {
+                    $cachedRows = Cache::remember('app_sidebar_menus_v2', 300, function () {
                         if (! Schema::hasTable('menus')) {
                             Schema::create('menus', function (Blueprint $table) {
                                 $table->id();
@@ -76,7 +76,26 @@ class AppServiceProvider extends ServiceProvider
                             ->where('is_active', true)
                             ->with('children')
                             ->orderBy('order')
-                            ->get();
+                            ->get()
+                            ->map(static function (Menu $menu): array {
+                                $row = $menu->getAttributes();
+                                $row['children_rows'] = $menu->children
+                                    ->map(static fn (Menu $child): array => $child->getAttributes())
+                                    ->all();
+
+                                return $row;
+                            })
+                            ->all();
+                    });
+
+                    $menus = collect($cachedRows)->map(static function (array $row): Menu {
+                        $childrenRows = $row['children_rows'] ?? [];
+                        unset($row['children_rows']);
+
+                        $menu = (new Menu)->newFromBuilder($row);
+                        $menu->setRelation('children', Menu::hydrate($childrenRows));
+
+                        return $menu;
                     });
                 }
 

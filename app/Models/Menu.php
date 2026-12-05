@@ -31,8 +31,8 @@ class Menu extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => Cache::forget('app_sidebar_menus_v1'));
-        static::deleted(fn () => Cache::forget('app_sidebar_menus_v1'));
+        static::saved(fn () => Cache::forget('app_sidebar_menus_v2'));
+        static::deleted(fn () => Cache::forget('app_sidebar_menus_v2'));
     }
 
     public function parent(): BelongsTo
