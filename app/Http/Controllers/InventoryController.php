@@ -67,8 +67,12 @@ class InventoryController extends Controller implements HasMiddleware
     {
         $itemId = $request->query('item_id');
         $warehouseId = $request->query('warehouse_id');
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
 
-        $query = StockLedger::with(['item.unit', 'warehouse'])->latest('transaction_date')->latest('id');
+        $query = StockLedger::with(['item.unit', 'warehouse'])
+            ->orderBy('transaction_date', 'asc')
+            ->orderBy('id', 'asc');
 
         if ($itemId) {
             $query->where('item_id', $itemId);
@@ -78,11 +82,54 @@ class InventoryController extends Controller implements HasMiddleware
             $query->where('warehouse_id', $warehouseId);
         }
 
-        $ledgers = $query->get();
-        $items = Item::where('item_type', '!=', 'service')->get();
-        $warehouses = Warehouse::all();
+        if ($startDate) {
+            $query->whereDate('transaction_date', '>=', $startDate);
+        }
 
-        return view('inventory.movements', compact('ledgers', 'items', 'warehouses', 'itemId', 'warehouseId'));
+        if ($endDate) {
+            $query->whereDate('transaction_date', '<=', $endDate);
+        }
+
+        $ledgers = $query->get();
+
+        // Compute ascending running balance per (item_id, warehouse_id)
+        $runningByKey = [];
+        $totalInQty = 0.0;
+        $totalOutQty = 0.0;
+        foreach ($ledgers as $l) {
+            $key = $l->item_id.'_'.($warehouseId ?: 'all');
+            if (! isset($runningByKey[$key])) {
+                $runningByKey[$key] = ['stock' => 0.0, 'koli' => 0.0];
+            }
+            $qty = (float) $l->quantity;
+            $koli = (float) ($l->koli ?? 0);
+            if ($l->type === 'in') {
+                $runningByKey[$key]['stock'] += $qty;
+                $runningByKey[$key]['koli'] += $koli;
+                $totalInQty += $qty;
+            } else {
+                $runningByKey[$key]['stock'] -= $qty;
+                $runningByKey[$key]['koli'] -= $koli;
+                $totalOutQty += $qty;
+            }
+            $l->running_stock = round($runningByKey[$key]['stock'], 2);
+            $l->running_koli = round($runningByKey[$key]['koli'], 2);
+        }
+
+        $items = Item::where('item_type', '!=', 'service')->orderBy('name')->get();
+        $warehouses = Warehouse::orderBy('name')->get();
+
+        return view('inventory.movements', compact(
+            'ledgers',
+            'items',
+            'warehouses',
+            'itemId',
+            'warehouseId',
+            'startDate',
+            'endDate',
+            'totalInQty',
+            'totalOutQty'
+        ));
     }
 
     // ==========================================

@@ -79,10 +79,7 @@
                 @if($item->koli)
                     <span style="font-size: 10px; color: #444;">({{ is_numeric($item->koli) ? (fmod(round((float) $item->koli, 2), 1.0) === 0.0 ? number_format((float) $item->koli, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->koli, 2, ',', '.'), '0'), ',')) : $item->koli }} Koli)</span>
                 @endif
-                x Rp {{ number_format($item->unit_price, 0, ',', '.') }}
-                @if(($item->titipan ?? 0) > 0)
-                    <span style="font-size: 10px; color: #444;">+ Titipan Rp {{ number_format($item->titipan, 0, ',', '.') }}</span>
-                @endif
+                x Rp {{ number_format((float) $item->unit_price + (float) ($item->titipan ?? 0), 0, ',', '.') }}
             </td>
             <td class="text-end">
                 Rp {{ number_format($item->subtotal, 0, ',', '.') }}
@@ -98,12 +95,6 @@
             <td>Subtotal</td>
             <td class="text-end">Rp {{ number_format($invoice->subtotal, 0, ',', '.') }}</td>
         </tr>
-        @if(($invoice->total_titipan ?? 0) > 0)
-        <tr>
-            <td>Termasuk Titipan</td>
-            <td class="text-end">Rp {{ number_format($invoice->total_titipan, 0, ',', '.') }}</td>
-        </tr>
-        @endif
         @if($invoice->tax_amount > 0)
         <tr>
             <td>PPN</td>

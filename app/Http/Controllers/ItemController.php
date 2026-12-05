@@ -392,11 +392,89 @@ class ItemController extends Controller implements HasMiddleware
         return redirect()->route('items.index')->with('success', 'Data barang berhasil diperbarui.');
     }
 
-    public function stockCard(Item $item)
+    public function stockCard(Request $request, Item $item)
     {
-        $ledgers = $item->stockLedgers()->with('warehouse')->latest('transaction_date')->latest('id')->paginate(30);
+        $warehouseId = $request->query('warehouse_id');
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
 
-        return view('items.stock_card', compact('item', 'ledgers'));
+        $baseQuery = $item->stockLedgers()->with('warehouse');
+        if ($warehouseId) {
+            $baseQuery->where('warehouse_id', $warehouseId);
+        }
+
+        // Opening balance before start_date (if filtered)
+        $openingStock = 0.0;
+        $openingKoli = 0.0;
+        if ($startDate) {
+            $openingQuery = (clone $baseQuery)->whereDate('transaction_date', '<', $startDate)->get();
+            foreach ($openingQuery as $ol) {
+                $openingStock += $ol->type === 'in' ? (float) $ol->quantity : -(float) $ol->quantity;
+                $openingKoli += $ol->type === 'in' ? (float) ($ol->koli ?? 0) : -(float) ($ol->koli ?? 0);
+            }
+        }
+
+        if ($startDate) {
+            $baseQuery->whereDate('transaction_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $baseQuery->whereDate('transaction_date', '<=', $endDate);
+        }
+
+        // Ascending chronological order (oldest -> newest)
+        $ledgers = $baseQuery->orderBy('transaction_date', 'asc')->orderBy('id', 'asc')->get();
+
+        $runningStock = $openingStock;
+        $runningKoli = $openingKoli;
+        $totalInQty = 0.0;
+        $totalInKoli = 0.0;
+        $totalOutQty = 0.0;
+        $totalOutKoli = 0.0;
+
+        foreach ($ledgers as $ledger) {
+            $qty = (float) $ledger->quantity;
+            $koli = (float) ($ledger->koli ?? 0);
+            if ($ledger->type === 'in') {
+                $runningStock += $qty;
+                $runningKoli += $koli;
+                $totalInQty += $qty;
+                $totalInKoli += $koli;
+            } else {
+                $runningStock -= $qty;
+                $runningKoli -= $koli;
+                $totalOutQty += $qty;
+                $totalOutKoli += $koli;
+            }
+            $ledger->running_stock = round($runningStock, 2);
+            $ledger->running_koli = round($runningKoli, 2);
+        }
+
+        $warehouses = Warehouse::orderBy('name')->get();
+        $warehouseBreakdown = $warehouses->map(function (Warehouse $wh) use ($item) {
+            return [
+                'warehouse' => $wh,
+                'stock' => round((float) $item->calculateStock($wh->id), 2),
+                'koli' => round((float) $item->calculateKoliStock($wh->id), 2),
+            ];
+        })->filter(fn ($row) => $row['stock'] != 0 || $row['koli'] != 0)->values();
+
+        return view('items.stock_card', compact(
+            'item',
+            'ledgers',
+            'warehouses',
+            'warehouseBreakdown',
+            'warehouseId',
+            'startDate',
+            'endDate',
+            'openingStock',
+            'openingKoli',
+            'totalInQty',
+            'totalInKoli',
+            'totalOutQty',
+            'totalOutKoli',
+            'runningStock',
+            'runningKoli'
+        ));
     }
 
     public function destroy(Item $item)

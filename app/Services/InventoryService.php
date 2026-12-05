@@ -8,10 +8,89 @@ use App\Models\StockLedger;
 use App\Models\WorkOrder;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class InventoryService
 {
+    /**
+     * Get available physical stock for an item (per-warehouse ledger when ledgers exist, else current_stock).
+     */
+    public function getAvailableStock(Item $item, ?int $warehouseId = null): float
+    {
+        if (! $item->isPhysical()) {
+            return PHP_FLOAT_MAX;
+        }
+
+        if ($warehouseId !== null && $item->stockLedgers()->where('type', 'in')->exists()) {
+            return round((float) $item->calculateStock($warehouseId), 4);
+        }
+
+        return round((float) $item->current_stock, 4);
+    }
+
+    /**
+     * Validate that all physical items (and bundle BOM components) have sufficient stock so stock never goes negative.
+     *
+     * @param  array<int, array<string, mixed>>  $itemsPayload
+     *
+     * @throws ValidationException
+     */
+    public function assertSufficientStock(array $itemsPayload, ?int $warehouseId = null): void
+    {
+        $requiredByItem = [];
+
+        foreach ($itemsPayload as $row) {
+            $itemId = (int) ($row['item_id'] ?? 0);
+            $qty = round((float) ($row['quantity'] ?? 0), 4);
+            if ($itemId <= 0 || $qty <= 0) {
+                continue;
+            }
+
+            $item = Item::with(['unit', 'activeBom.items.item.unit'])->find($itemId);
+            if (! $item || ! $item->isPhysical()) {
+                continue;
+            }
+
+            if ($item->isBundle()) {
+                $bom = $item->activeBom;
+                if ($bom && $bom->items->isNotEmpty()) {
+                    foreach ($bom->items as $bomItem) {
+                        $comp = $bomItem->item;
+                        if ($comp && $comp->isPhysical()) {
+                            $compQty = round($qty * (float) $bomItem->quantity, 4);
+                            $requiredByItem[$comp->id] = ($requiredByItem[$comp->id] ?? 0.0) + $compQty;
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            $requiredByItem[$item->id] = ($requiredByItem[$item->id] ?? 0.0) + $qty;
+        }
+
+        $errors = [];
+        foreach ($requiredByItem as $itemId => $neededQty) {
+            $item = Item::with('unit')->find($itemId);
+            if (! $item) {
+                continue;
+            }
+
+            $available = $this->getAvailableStock($item, $warehouseId);
+            if ($available <= 0 || $neededQty > $available + 0.0001) {
+                $unit = $item->unit?->symbol ?? 'Kg';
+                $availFmt = number_format(max(0.0, $available), 2, ',', '.');
+                $needFmt = number_format($neededQty, 2, ',', '.');
+                $errors[] = "Stok '{$item->name}' ({$item->code}) tidak mencukupi: tersedia {$availFmt} {$unit}, diminta {$needFmt} {$unit}. Penjualan ditolak karena stok tidak boleh minus.";
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
+    }
+
     /**
      * Parse numeric koli amount (e.g. "2 Bal" => 2.0, "1.5" => 1.5, null => 0.0).
      *

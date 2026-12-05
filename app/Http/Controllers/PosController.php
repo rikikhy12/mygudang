@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PosController extends Controller implements HasMiddleware
 {
@@ -551,6 +552,22 @@ class PosController extends Controller implements HasMiddleware
                     return back()->with('error', $msg)->withInput();
                 }
             }
+        }
+
+        // Validate non-negative stock availability before checkout
+        try {
+            $inventoryService->assertSufficientStock($request->items, (int) $request->warehouse_id);
+        } catch (ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?: 'Stok tidak mencukupi untuk transaksi POS.';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $msg,
+                    'errors' => $e->errors(),
+                ], 422);
+            }
+
+            return back()->withErrors($e->errors())->withInput();
         }
 
         try {

@@ -80,13 +80,15 @@
                 <th class="text-center" style="width: 80px;">Satuan</th>
                 <th class="text-center" style="width: 70px;">Qty</th>
                 <th class="text-center" style="width: 70px;">Koli</th>
-                <th class="text-right" style="width: 130px;">Harga Satuan</th>
-                <th class="text-right" style="width: 100px;">Titipan/Kg</th>
-                <th class="text-right" style="width: 140px;">Total (Rp)</th>
+                <th class="text-right" style="width: 140px;">Harga Satuan</th>
+                <th class="text-right" style="width: 150px;">Total (Rp)</th>
             </tr>
         </thead>
         <tbody>
             @foreach($invoice->items as $idx => $item)
+            @php
+                $effectiveUnitPrice = (float) $item->unit_price + (float) ($item->titipan ?? 0);
+            @endphp
             <tr>
                 <td class="text-center">{{ $idx + 1 }}</td>
                 <td>
@@ -96,8 +98,7 @@
                 <td class="text-center">{{ $item->item->unit ? $item->item->unit->symbol : 'PCS' }}</td>
                 <td class="text-center font-bold">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
-                <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
-                <td class="text-right">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
+                <td class="text-right">Rp {{ number_format($effectiveUnitPrice, 0, ',', '.') }}</td>
                 <td class="text-right" style="font-weight: 700;">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
             </tr>
             @endforeach

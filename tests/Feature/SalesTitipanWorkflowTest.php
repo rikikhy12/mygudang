@@ -163,7 +163,9 @@ class SalesTitipanWorkflowTest extends TestCase
 
         $printRes = $this->actingAs($this->admin)->get(route('sales.invoices.print', $invoice->id));
         $printRes->assertStatus(200);
+        $printRes->assertSee('102.000');
         $printRes->assertSee('2.601.000');
+        $printRes->assertDontSee('Titipan');
     }
 
     public function test_direct_sales_invoice_create_and_edit_with_titipan_updates_journal(): void
@@ -355,6 +357,9 @@ class SalesTitipanWorkflowTest extends TestCase
         $this->assertEquals(12500.00, (float) $posInvoice->total_titipan);
 
         $receiptRes = $this->actingAs($this->admin)->get(route('pos.receipt', $posInvoice->id));
-        $receiptRes->assertStatus(200)->assertSee('312.500');
+        $receiptRes->assertStatus(200)
+            ->assertSee('62.500')
+            ->assertSee('312.500')
+            ->assertDontSee('Titipan');
     }
 }

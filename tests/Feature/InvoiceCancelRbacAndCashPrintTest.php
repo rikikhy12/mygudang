@@ -700,4 +700,80 @@ class InvoiceCancelRbacAndCashPrintTest extends TestCase
         $this->assertEquals('void', $trx->fresh()->status);
         $this->assertNotNull(Journal::where('reference_type', 'CASH_CANCEL')->where('reference_id', $trx->id)->first());
     }
+
+    public function test_pos_and_ar_invoice_block_negative_stock_and_stock_card_sorts_ascending(): void
+    {
+        $item = Item::create([
+            'code' => 'NO-MINUS-01',
+            'name' => 'Daging Validasi Non-Minus',
+            'category_id' => $this->category->id,
+            'unit_id' => $this->kgUnit->id,
+            'item_type' => 'finished_good',
+            'purchase_price' => 60000,
+            'selling_price' => 90000,
+            'current_stock' => 0,
+            'current_koli' => 0,
+            'is_active' => true,
+        ]);
+
+        // 1. AR Direct Invoice with 0 stock must be blocked (validation error)
+        $arZero = $this->actingAs($this->admin)->post(route('sales.invoices.store'), [
+            'customer_id' => $this->customer->id,
+            'warehouse_id' => $this->warehouse->id,
+            'invoice_date' => date('Y-m-d'),
+            'due_date' => date('Y-m-d', strtotime('+7 days')),
+            'items' => [['item_id' => $item->id, 'quantity' => 5, 'unit_price' => 90000, 'titipan' => 0]],
+        ]);
+        $arZero->assertSessionHasErrors('items');
+        $this->assertEquals(0.0, (float) $item->fresh()->current_stock);
+
+        // 2. POS checkout with 0 stock must be blocked with 422 JSON
+        $branch = Branch::firstOrCreate(
+            ['code' => 'HO'],
+            ['name' => 'Kantor Pusat', 'cash_account_id' => $this->cashAcc->id, 'is_main' => true, 'is_active' => true]
+        );
+        PosShift::create([
+            'branch_id' => $branch->id,
+            'user_id' => $this->admin->id,
+            'cash_account_id' => $this->cashAcc->id,
+            'shift_number' => 'SHIFT-NOMINUS-01',
+            'start_time' => now(),
+            'starting_cash' => 100000,
+            'closing_cash_expected' => 100000,
+            'status' => 'open',
+        ]);
+
+        $posZero = $this->actingAs($this->admin)->postJson(route('pos.store'), [
+            'warehouse_id' => $this->warehouse->id,
+            'customer_id' => $this->customer->id,
+            'payment_method' => 'cash',
+            'account_id' => $this->cashAcc->id,
+            'paid_amount' => 450000,
+            'items' => [['item_id' => $item->id, 'quantity' => 5, 'unit_price' => 90000, 'titipan' => 0]],
+        ]);
+        $posZero->assertStatus(422)->assertJson(['success' => false]);
+
+        // 3. Add 10 kg stock on Day 1, sell 4 kg on Day 2 -> Stock Card must render ascending (Day 1 before Day 2)
+        $invSvc = app(InventoryService::class);
+        $invSvc->recordStockMovement($item->id, $this->warehouse->id, 'OPENING', 1, 'REF-DAY1', 'in', 10, 60000, 'Masuk Awal', '2026-12-01', 2);
+        $invSvc->recordStockMovement($item->id, $this->warehouse->id, 'DIRECT_SALES_INVOICE', 2, 'REF-DAY2', 'out', 4, 60000, 'Keluar Jual', '2026-12-05', 1);
+
+        // Trying to sell 7 kg when only 6 kg left must also fail
+        $this->actingAs($this->admin)->postJson(route('pos.store'), [
+            'warehouse_id' => $this->warehouse->id,
+            'customer_id' => $this->customer->id,
+            'payment_method' => 'cash',
+            'account_id' => $this->cashAcc->id,
+            'paid_amount' => 700000,
+            'items' => [['item_id' => $item->id, 'quantity' => 7, 'unit_price' => 90000, 'titipan' => 0]],
+        ])->assertStatus(422);
+
+        $cardRes = $this->actingAs($this->admin)->get(route('items.stock-card', $item->id));
+        $cardRes->assertStatus(200);
+        $cardRes->assertSeeInOrder(['REF-DAY1', 'REF-DAY2']);
+
+        $movRes = $this->actingAs($this->admin)->get(route('inventory.movements', ['item_id' => $item->id]));
+        $movRes->assertStatus(200);
+        $movRes->assertSeeInOrder(['REF-DAY1', 'REF-DAY2']);
+    }
 }

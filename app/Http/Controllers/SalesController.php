@@ -691,6 +691,10 @@ class SalesController extends Controller implements HasMiddleware
             $isDirect = empty($request->delivery_order_id);
             $warehouseId = $request->warehouse_id ?: Warehouse::where('is_active', true)->first()?->id;
 
+            if ($isDirect) {
+                $inventoryService->assertSufficientStock($request->items, $warehouseId ? (int) $warehouseId : null);
+            }
+
             $salesperson = $request->salesperson_id ? User::find($request->salesperson_id) : null;
             $commissionRate = (float) ($salesperson?->commission_rate ?? 0);
             $commissionAmount = round($subtotal * ($commissionRate / 100), 2);
@@ -970,6 +974,7 @@ class SalesController extends Controller implements HasMiddleware
 
             if ($isDirect) {
                 $this->reverseDirectInvoiceStockMovements($invoice, $inventoryService, $request->invoice_date);
+                $inventoryService->assertSufficientStock($request->items, $warehouseId ? (int) $warehouseId : null);
             }
 
             $subtotal = 0.0;

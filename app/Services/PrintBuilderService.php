@@ -290,12 +290,11 @@ class PrintBuilderService
         $tableCols = match ($docType) {
             'sales_invoice', 'sales_order' => [
                 ['label' => 'No', 'field' => 'no', 'align' => 'center', 'width' => '6%'],
-                ['label' => 'Barang', 'field' => 'item_name', 'align' => 'left', 'width' => '32%'],
-                ['label' => 'Qty', 'field' => 'qty', 'align' => 'right', 'width' => '10%'],
+                ['label' => 'Barang', 'field' => 'item_name', 'align' => 'left', 'width' => '38%'],
+                ['label' => 'Qty', 'field' => 'qty', 'align' => 'right', 'width' => '12%'],
                 ['label' => 'Koli', 'field' => 'koli', 'align' => 'center', 'width' => '10%'],
-                ['label' => 'Harga', 'field' => 'unit_price', 'align' => 'right', 'width' => '14%'],
-                ['label' => 'Titipan', 'field' => 'titipan', 'align' => 'right', 'width' => '12%'],
-                ['label' => 'Subtotal', 'field' => 'subtotal', 'align' => 'right', 'width' => '16%'],
+                ['label' => 'Harga', 'field' => 'unit_price', 'align' => 'right', 'width' => '16%'],
+                ['label' => 'Subtotal', 'field' => 'subtotal', 'align' => 'right', 'width' => '18%'],
             ],
             'cash_voucher' => [
                 ['label' => 'No', 'field' => 'no', 'align' => 'center', 'width' => '8%'],
@@ -476,7 +475,8 @@ class PrintBuilderService
                     $row['unit.symbol'] = $it->item?->unit?->symbol ?? '-';
                     $row['qty'] = number_format((float) ($it->quantity ?? 0), 2, ',', '.');
                     $row['koli'] = (string) ($it->koli ?: '-');
-                    $row['unit_price'] = number_format((float) ($it->unit_price ?? $it->unit_cost ?? 0), 0, ',', '.');
+                    $effectivePrice = (float) ($it->unit_price ?? $it->unit_cost ?? 0) + (float) ($it->titipan ?? 0);
+                    $row['unit_price'] = number_format($effectivePrice, 0, ',', '.');
                     $row['titipan'] = number_format((float) ($it->titipan ?? 0), 0, ',', '.');
                     $lineTotal = isset($it->subtotal)
                         ? (float) $it->subtotal
