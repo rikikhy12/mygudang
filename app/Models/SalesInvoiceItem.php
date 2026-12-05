@@ -31,6 +31,11 @@ class SalesInvoiceItem extends Model
         return $this->belongsTo(SalesInvoice::class);
     }
 
+    public function invoice()
+    {
+        return $this->belongsTo(SalesInvoice::class, 'sales_invoice_id');
+    }
+
     public function item()
     {
         return $this->belongsTo(Item::class);

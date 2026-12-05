@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class CashTransaction extends Model
 {
     use HasFactory;
+    use LogsActivity;
+
+    protected string $activityModule = 'Transaksi Kas & Bank';
 
     protected $fillable = [
         'transaction_number',

@@ -13,10 +13,11 @@
         $totalAmount = (float) ($transaction->total_amount ?: ($transaction->items ? $transaction->items->sum('amount') : 0));
         $statusLabel = strtoupper($transaction->status ?? 'POSTED');
         $mainBranch = \App\Models\Branch::where('is_main', true)->first() ?: \App\Models\Branch::first();
-        $companyName = 'RIZAL STORE - MYGUDANG ERP';
-        $branchSub = $mainBranch
-            ? trim($mainBranch->name . ($mainBranch->address ? ' — ' . $mainBranch->address : '') . ($mainBranch->phone ? ' | Telp: ' . $mainBranch->phone : ''))
-            : 'Sistem Keuangan & Gudang Terintegrasi';
+        $companyName = \App\Models\Setting::get('company_name', 'RIZAL STORE - MYGUDANG ERP');
+        $companyLogo = \App\Models\Setting::get('company_logo', 'assets/media/logos/Logosg.png');
+        $companyAddr = \App\Models\Setting::get('company_address', $mainBranch?->address ?? '');
+        $companyPhone = \App\Models\Setting::get('company_phone', $mainBranch?->phone ?? '');
+        $branchSub = trim(($companyAddr ?: ($mainBranch?->name ?? 'Sistem Keuangan & Gudang')) . ($companyPhone ? ' | Telp: ' . $companyPhone : ''));
     @endphp
     <title>Cetak {{ $transaction->transaction_number }} - {{ $companyName }}</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -369,7 +370,7 @@
                 <div>
                     <div class="slip-header">
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <img src="{{ asset('assets/media/logos/Logosg.png') }}" alt="Logo" style="width: 28px; height: 28px; object-fit: contain;" />
+                            <img src="{{ asset($companyLogo) }}" alt="Logo" style="width: 28px; height: 28px; object-fit: contain;" />
                             <div>
                                 <div class="brand-title">{{ $companyName }}</div>
                                 <div class="brand-sub">{{ $branchSub }}</div>

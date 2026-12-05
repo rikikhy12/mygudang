@@ -78,6 +78,7 @@
             'bi-person-gear' => 'ki-outline ki-profile-user',
             'bi-shield-lock-fill' => 'ki-outline ki-security-user',
             'bi-database-gear' => 'ki-outline ki-data',
+            'bi-printer' => 'ki-outline ki-printer',
         ];
     @endphp
 

@@ -104,6 +104,11 @@ class Menu extends Model
             'sales.returns.index' => ['view_sales_returns'],
             'sales.reports.sales-summary' => ['view_sales_reports'],
             'sales.reports.commissions' => ['view_sales_reports'],
+            'sales.reports.detail-titipan' => ['view_sales_titipan_report'],
+
+            // Procurement Reports
+            'procurement.reports.purchases' => ['view_procurement_reports'],
+            'procurement.reports.grn' => ['view_procurement_reports'],
 
             // Manufacturing & Produksi
             'manufacturing.boms.index' => ['view_manufacturing_bom'],
@@ -128,6 +133,7 @@ class Menu extends Model
             'finance.cash-in.create' => ['view_finance_cash_in', 'create_finance_cash_in'],
             'finance.cash-out.create' => ['view_finance_cash_out', 'create_finance_cash_out'],
             'finance.transfer.create' => ['view_finance_transfers', 'create_finance_transfers'],
+            'finance.reports.payments' => ['view_finance_payment_report'],
 
             // Accounting & Laporan
             'accounting.journals.index' => ['view_accounting_journals'],
@@ -141,6 +147,9 @@ class Menu extends Model
             // Sistem & Keamanan
             'users.index' => ['view_system_users'],
             'roles.index' => ['view_system_roles'],
+            'settings.index' => ['view_system_company'],
+            'print-builder.index' => ['view_system_print_builder'],
+            'audit-logs.index' => ['view_system_audit_logs'],
             'maintenance.index' => ['view_system_maintenance'],
         ];
 

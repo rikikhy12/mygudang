@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountingReportController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BeginningBalanceController;
 use App\Http\Controllers\BeginningBalanceImportController;
@@ -18,11 +19,14 @@ use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemImportController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\ManufacturingController;
+use App\Http\Controllers\OperationalReportController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PrintBuilderController;
 use App\Http\Controllers\ProcurementController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\SalesReportController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
@@ -127,6 +131,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('returns', [ProcurementController::class, 'returnStore'])->name('returns.store');
         Route::get('returns/{return}', [ProcurementController::class, 'returnShow'])->name('returns.show');
         Route::get('returns/{return}/print', [ProcurementController::class, 'returnPrint'])->name('returns.print');
+
+        // Procurement Reports
+        Route::get('reports/purchases', [OperationalReportController::class, 'purchases'])->name('reports.purchases');
+        Route::get('reports/purchases/print', [OperationalReportController::class, 'purchasesPrint'])->name('reports.purchases.print');
+        Route::get('reports/grn', [OperationalReportController::class, 'goodsReceipts'])->name('reports.grn');
+        Route::get('reports/grn/print', [OperationalReportController::class, 'goodsReceiptsPrint'])->name('reports.grn.print');
     });
 
     // 4. Sales (Penjualan)
@@ -134,6 +144,8 @@ Route::middleware(['auth'])->group(function () {
         // Sales Reports
         Route::get('reports/sales-summary', [SalesReportController::class, 'index'])->name('reports.sales-summary');
         Route::get('reports/commissions', [SalesReportController::class, 'commissions'])->name('reports.commissions');
+        Route::get('reports/detail-titipan', [OperationalReportController::class, 'salesDetailTitipan'])->name('reports.detail-titipan');
+        Route::get('reports/detail-titipan/print', [OperationalReportController::class, 'salesDetailTitipanPrint'])->name('reports.detail-titipan.print');
 
         // Sales Orders
         Route::get('so', [SalesController::class, 'soIndex'])->name('so.index');
@@ -260,6 +272,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('deposits', [DepositController::class, 'store'])->name('deposits.store');
         Route::delete('deposits/{deposit}', [DepositController::class, 'destroy'])->name('deposits.destroy');
 
+        // Payment Report (must stay before {trx})
+        Route::get('reports/payments', [OperationalReportController::class, 'payments'])->name('reports.payments');
+        Route::get('reports/payments/print', [OperationalReportController::class, 'paymentsPrint'])->name('reports.payments.print');
+
         Route::get('{trx}', [FinanceController::class, 'show'])->name('show');
         Route::get('{trx}/print', [FinanceController::class, 'print'])->name('print');
     });
@@ -297,6 +313,24 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // 10. System Maintenance (Backup, Restore & Reset Transaksi)
+    Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
+    Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
+
+    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+    Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])->name('audit-logs.show');
+
+    Route::prefix('print-builder')->name('print-builder.')->group(function () {
+        Route::get('/', [PrintBuilderController::class, 'index'])->name('index');
+        Route::get('sample-data', [PrintBuilderController::class, 'sampleData'])->name('sample-data');
+        Route::post('/', [PrintBuilderController::class, 'store'])->name('store');
+        Route::put('{layout}', [PrintBuilderController::class, 'update'])->name('update');
+        Route::post('{layout}/activate', [PrintBuilderController::class, 'activate'])->name('activate');
+        Route::post('{layout}/reset-default', [PrintBuilderController::class, 'resetDefault'])->name('reset-default');
+        Route::post('toggle-link', [PrintBuilderController::class, 'toggleModuleLink'])->name('toggle-link');
+        Route::delete('{layout}', [PrintBuilderController::class, 'destroy'])->name('destroy');
+        Route::get('print/{docType}/{id}', [PrintBuilderController::class, 'print'])->name('print');
+    });
+
     Route::prefix('maintenance')->name('maintenance.')->group(function () {
         Route::get('/', [MaintenanceController::class, 'index'])->name('index');
         Route::get('backup', [MaintenanceController::class, 'backup'])->name('backup');

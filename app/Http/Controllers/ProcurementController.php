@@ -20,6 +20,7 @@ use App\Models\StockLedger;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
+use App\Services\PrintBuilderService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -1275,8 +1276,12 @@ class ProcurementController extends Controller implements HasMiddleware
         return view('procurement.grn.print', compact('grn'));
     }
 
-    public function invoicePrint(PurchaseInvoice $invoice): View
+    public function invoicePrint(PurchaseInvoice $invoice): View|RedirectResponse
     {
+        if (PrintBuilderService::isModuleLinked('purchase_invoice')) {
+            return redirect()->route('print-builder.print', ['docType' => 'purchase_invoice', 'id' => $invoice->id]);
+        }
+
         $invoice->load(['supplier', 'purchaseOrder', 'goodsReceipt', 'warehouse', 'creator', 'confirmedBy', 'items.item.unit']);
 
         return view('procurement.invoices.print', compact('invoice'));

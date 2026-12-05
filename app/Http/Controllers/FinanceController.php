@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\PurchaseInvoice;
 use App\Models\SalesInvoice;
 use App\Services\JournalService;
+use App\Services\PrintBuilderService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -421,6 +422,10 @@ class FinanceController extends Controller implements HasMiddleware
 
     public function print(CashTransaction $trx)
     {
+        if (PrintBuilderService::isModuleLinked('cash_voucher')) {
+            return redirect()->route('print-builder.print', ['docType' => 'cash_voucher', 'id' => $trx->id]);
+        }
+
         $trx->load(['account', 'targetAccount', 'contact', 'items.account', 'creator']);
 
         return view('finance.print', ['transaction' => $trx]);

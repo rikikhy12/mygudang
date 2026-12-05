@@ -115,6 +115,7 @@ class RoleController extends Controller implements HasMiddleware
                 'procurement_grn' => ['label' => 'Penerimaan Barang (GRN)', 'icon' => 'bi-box-arrow-in-down'],
                 'procurement_invoices' => ['label' => 'Tagihan Supplier (AP)', 'icon' => 'bi-receipt'],
                 'procurement_returns' => ['label' => 'Retur Pembelian', 'icon' => 'bi-box-arrow-left'],
+                'procurement_reports' => ['label' => 'Laporan Pembelian & Penerimaan (GRN)', 'icon' => 'bi-bar-chart-line-fill'],
             ],
             'Sales (Penjualan)' => [
                 'sales_pos' => ['label' => 'Terminal Kasir (POS)', 'icon' => 'bi-calculator-fill'],
@@ -123,6 +124,7 @@ class RoleController extends Controller implements HasMiddleware
                 'sales_invoices' => ['label' => 'Faktur Penjualan (AR)', 'icon' => 'bi-receipt-cutoff'],
                 'sales_returns' => ['label' => 'Retur Penjualan', 'icon' => 'bi-arrow-return-left'],
                 'sales_reports' => ['label' => 'Laporan Penjualan & Komisi', 'icon' => 'bi-bar-chart-line-fill'],
+                'sales_titipan_report' => ['label' => 'Laporan Penjualan Detail & Titipan', 'icon' => 'bi-file-earmark-spreadsheet-fill'],
             ],
             'Manufacturing & Produksi' => [
                 'manufacturing_bom' => ['label' => 'Bill of Materials (BOM)', 'icon' => 'bi-diagram-2-fill'],
@@ -145,6 +147,7 @@ class RoleController extends Controller implements HasMiddleware
                 'finance_cash_in' => ['label' => 'Kas Masuk (Cash In)', 'icon' => 'bi-arrow-down-left-circle-fill'],
                 'finance_cash_out' => ['label' => 'Kas Keluar (Cash Out)', 'icon' => 'bi-arrow-up-right-circle-fill'],
                 'finance_transfers' => ['label' => 'Transfer Kas / Bank', 'icon' => 'bi-arrow-left-right'],
+                'finance_payment_report' => ['label' => 'Laporan Pembayaran Kas & Bank', 'icon' => 'bi-cash-stack'],
             ],
             'Accounting & Laporan' => [
                 'accounting_journals' => ['label' => 'Jurnal Umum (Manual)', 'icon' => 'bi-journal-bookmark-fill'],
@@ -158,6 +161,9 @@ class RoleController extends Controller implements HasMiddleware
             'Sistem & Keamanan' => [
                 'system_users' => ['label' => 'Kelola User', 'icon' => 'bi-person-gear'],
                 'system_roles' => ['label' => 'Role & Hak Akses', 'icon' => 'bi-shield-lock-fill'],
+                'system_company' => ['label' => 'Pengaturan Perusahaan', 'icon' => 'bi-building'],
+                'system_print_builder' => ['label' => 'Print Builder (Desain Cetakan)', 'icon' => 'bi-printer'],
+                'system_audit_logs' => ['label' => 'Audit Log Aktivitas', 'icon' => 'bi-clock-history'],
                 'system_maintenance' => ['label' => 'Backup & Reset Transaksi', 'icon' => 'bi-database-gear'],
             ],
         ];

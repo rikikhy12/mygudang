@@ -592,20 +592,27 @@
         
         @php
             $printBranch = \App\Models\Branch::where('is_main', true)->first() ?: \App\Models\Branch::first();
+            $companyName = \App\Models\Setting::get('company_name', 'RIZAL STORE - MYGUDANG ERP');
+            $companyTagline = \App\Models\Setting::get('company_tagline', $printBranch?->name ?? 'Supplies Daging & Enterprise Logistics');
+            $companyAddress = \App\Models\Setting::get('company_address', $printBranch?->address ?: 'Cikupa');
+            $companyPhone = \App\Models\Setting::get('company_phone', $printBranch?->phone ?: '-');
+            $companyEmail = \App\Models\Setting::get('company_email', $printBranch?->email ?: 'billing@mygudang.com');
+            $companyNpwp = \App\Models\Setting::get('company_npwp', '');
+            $companyLogo = \App\Models\Setting::get('company_logo', 'assets/media/logos/Logosg.png');
         @endphp
         <!-- Header / Letterhead -->
         <div class="doc-header">
             <div>
                 <div class="company-brand">
-                    <img src="{{ asset('assets/media/logos/Logosg.png') }}" alt="Rizal Store Logo" style="width: 50px; height: 50px; object-fit: contain; margin-right: 12px;">
+                    <img src="{{ asset($companyLogo) }}" alt="{{ $companyName }}" style="width: 50px; height: 50px; object-fit: contain; margin-right: 12px;">
                     <div>
-                        <div class="company-name">RIZAL STORE - MYGUDANG ERP</div>
-                        <div class="company-tagline">{{ $printBranch?->name ?? 'Supplies Daging & Enterprise Logistics' }}</div>
+                        <div class="company-name">{{ $companyName }}</div>
+                        <div class="company-tagline">{{ $companyTagline }}</div>
                     </div>
                 </div>
                 <div class="company-address">
-                    {{ $printBranch?->address ?: 'Cikupa' }}<br>
-                    Telp: {{ $printBranch?->phone ?: '-' }} | Email: {{ $printBranch?->email ?: 'billing@mygudang.com' }}
+                    {{ $companyAddress }}<br>
+                    Telp: {{ $companyPhone }} | Email: {{ $companyEmail }}@if($companyNpwp) | NPWP: {{ $companyNpwp }}@endif
                 </div>
             </div>
 

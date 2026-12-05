@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
+use App\Services\PrintBuilderService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -1270,6 +1271,10 @@ class SalesController extends Controller implements HasMiddleware
 
     public function invoicePrint(SalesInvoice $invoice)
     {
+        if (PrintBuilderService::isModuleLinked('sales_invoice')) {
+            return redirect()->route('print-builder.print', ['docType' => 'sales_invoice', 'id' => $invoice->id]);
+        }
+
         $invoice->load(['customer', 'salesOrder', 'deliveryOrder', 'createdBy', 'items.item.unit']);
 
         return view('sales.invoices.print', compact('invoice'));
