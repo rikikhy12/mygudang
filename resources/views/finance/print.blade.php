@@ -12,7 +12,11 @@
         };
         $totalAmount = (float) ($transaction->total_amount ?: ($transaction->items ? $transaction->items->sum('amount') : 0));
         $statusLabel = strtoupper($transaction->status ?? 'POSTED');
-        $companyName = config('app.name', 'MYGUDANG ERP');
+        $mainBranch = \App\Models\Branch::where('is_main', true)->first() ?: \App\Models\Branch::first();
+        $companyName = 'RIZAL STORE - MYGUDANG ERP';
+        $branchSub = $mainBranch
+            ? trim($mainBranch->name . ($mainBranch->address ? ' — ' . $mainBranch->address : '') . ($mainBranch->phone ? ' | Telp: ' . $mainBranch->phone : ''))
+            : 'Sistem Keuangan & Gudang Terintegrasi';
     @endphp
     <title>Cetak {{ $transaction->transaction_number }} - {{ $companyName }}</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -364,9 +368,12 @@
             <div class="voucher-slip" id="cash-voucher-slip">
                 <div>
                     <div class="slip-header">
-                        <div>
-                            <div class="brand-title">{{ strtoupper($companyName) }}</div>
-                            <div class="brand-sub">Sistem Keuangan &amp; Gudang Terintegrasi</div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <img src="{{ asset('assets/media/logos/Logosg.png') }}" alt="Logo" style="width: 28px; height: 28px; object-fit: contain;" />
+                            <div>
+                                <div class="brand-title">{{ $companyName }}</div>
+                                <div class="brand-sub">{{ $branchSub }}</div>
+                            </div>
                         </div>
                         <div class="doc-head-right">
                             <div class="doc-type">{{ $typeLabel }}</div>

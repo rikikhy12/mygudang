@@ -412,6 +412,9 @@
     <!-- Paper Container -->
     <div class="page-container">
         
+        @php
+            $printBranch = \App\Models\Branch::where('is_main', true)->first() ?: \App\Models\Branch::first();
+        @endphp
         <!-- Header / Letterhead -->
         <div class="doc-header">
             <div>
@@ -419,12 +422,12 @@
                     <img src="{{ asset('assets/media/logos/Logosg.png') }}" alt="Rizal Store Logo" style="width: 50px; height: 50px; object-fit: contain; margin-right: 12px;">
                     <div>
                         <div class="company-name">RIZAL STORE - MYGUDANG ERP</div>
-                        <div class="company-tagline">Supplies Daging & Enterprise Logistics</div>
+                        <div class="company-tagline">{{ $printBranch?->name ?? 'Supplies Daging & Enterprise Logistics' }}</div>
                     </div>
                 </div>
                 <div class="company-address">
-                    Jl. Jenderal Sudirman Kav. 52-53, SCBD, Jakarta Selatan 12190<br>
-                    Telp: (021) 555-0198 | Email: billing@mygudang.com | NPWP: 01.234.567.8-012.000
+                    {{ $printBranch?->address ?: 'Cikupa' }}<br>
+                    Telp: {{ $printBranch?->phone ?: '-' }} | Email: {{ $printBranch?->email ?: 'billing@mygudang.com' }}
                 </div>
             </div>
 
