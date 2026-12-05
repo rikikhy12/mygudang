@@ -792,22 +792,49 @@ div.dataTables_wrapper div.dataTables_length label {
 }
 
 div.dataTables_wrapper div.dataTables_length select {
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    padding: 3px 8px;
-    background: #ffffff;
-    font-size: 12px;
-    height: 30px;
-    color: #334155;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 0 26px 0 10px !important;
+    background-color: #ffffff !important;
+    font-size: 12.5px !important;
+    font-weight: 600;
+    height: 32px !important;
+    min-height: 32px !important;
+    min-width: 64px;
+    color: #1e293b !important;
     cursor: pointer;
 }
 
-.dataTables_wrapper .dataTables_paginate {
-    margin-top: 8px;
+div.dataTables_wrapper div.dataTables_info {
+    padding-top: 0 !important;
+    font-size: 12.5px !important;
+    color: #64748b !important;
 }
 
-.dataTables_wrapper .dataTables_paginate .paginate_button {
-    padding: 5px 11px !important;
+.dataTables_wrapper .dataTables_paginate {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+/* Prevent double-box border when DataTables uses Bootstrap 5 li.paginate_button.page-item > a.page-link */
+.dataTables_wrapper .dataTables_paginate li.paginate_button,
+.dataTables_wrapper .dataTables_paginate li.paginate_button:hover,
+.dataTables_wrapper .dataTables_paginate li.paginate_button.active,
+.dataTables_wrapper .dataTables_paginate li.paginate_button.disabled {
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.dataTables_wrapper .dataTables_paginate a.paginate_button:not(.page-link) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    padding: 0 10px !important;
     border-radius: 6px !important;
     margin: 0 2px !important;
     font-size: 12.5px !important;
@@ -819,14 +846,14 @@ div.dataTables_wrapper div.dataTables_length select {
     transition: all 0.2s ease;
 }
 
-.dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+.dataTables_wrapper .dataTables_paginate a.paginate_button:not(.page-link):hover {
     background: #eff6ff !important;
     color: #2563eb !important;
     border-color: #bfdbfe !important;
 }
 
-.dataTables_wrapper .dataTables_paginate .paginate_button.current,
-.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+.dataTables_wrapper .dataTables_paginate a.paginate_button:not(.page-link).current,
+.dataTables_wrapper .dataTables_paginate a.paginate_button:not(.page-link).current:hover {
     background: #2563eb !important;
     color: #ffffff !important;
     border: 1px solid #2563eb !important;
