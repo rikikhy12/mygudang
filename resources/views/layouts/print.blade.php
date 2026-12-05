@@ -388,9 +388,186 @@
                 margin: 12mm 12mm 12mm 12mm;
             }
         }
+
+        /* Compact Half-A4 Mode (210mm x 148mm — 1 A4 divided into 2 invoices) */
+        .paper-size-pill {
+            font-size: 11px;
+            font-weight: 600;
+            color: #1e40af;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+
+        .page-container.half-a4 {
+            width: 196mm;
+            max-width: 196mm;
+            min-height: 136mm;
+            margin: 16px auto 32px auto;
+            padding: 6mm 8mm;
+            font-size: 10.5px;
+            line-height: 1.35;
+        }
+
+        .page-container.half-a4 .doc-header {
+            padding-bottom: 7px;
+            margin-bottom: 9px;
+            border-bottom-width: 1.5px;
+        }
+
+        .page-container.half-a4 .company-brand img {
+            width: 34px !important;
+            height: 34px !important;
+            margin-right: 8px !important;
+        }
+
+        .page-container.half-a4 .company-name {
+            font-size: 13.5px;
+        }
+
+        .page-container.half-a4 .company-tagline {
+            font-size: 9.5px;
+        }
+
+        .page-container.half-a4 .company-address {
+            margin-top: 3px;
+            font-size: 9.5px;
+            line-height: 1.3;
+        }
+
+        .page-container.half-a4 .doc-title {
+            font-size: 14px;
+            margin-bottom: 2px;
+        }
+
+        .page-container.half-a4 .doc-number {
+            font-size: 11px;
+            padding: 2px 6px;
+            margin-bottom: 3px;
+        }
+
+        .page-container.half-a4 .doc-status-badge {
+            font-size: 9px;
+            padding: 1px 7px;
+        }
+
+        .page-container.half-a4 .party-section {
+            gap: 10px;
+            margin-bottom: 9px;
+        }
+
+        .page-container.half-a4 .party-box {
+            padding: 6px 10px;
+        }
+
+        .page-container.half-a4 .party-title {
+            font-size: 8.5px;
+            margin-bottom: 3px;
+            padding-bottom: 2px;
+        }
+
+        .page-container.half-a4 .party-name {
+            font-size: 11.5px;
+            margin-bottom: 2px;
+        }
+
+        .page-container.half-a4 .party-detail {
+            font-size: 9.5px;
+            line-height: 1.3;
+        }
+
+        .page-container.half-a4 .doc-table {
+            font-size: 10px;
+            margin-bottom: 9px;
+        }
+
+        .page-container.half-a4 .doc-table th {
+            font-size: 9px;
+            padding: 4px 6px;
+        }
+
+        .page-container.half-a4 .doc-table td {
+            padding: 4px 6px;
+        }
+
+        .page-container.half-a4 .summary-container {
+            gap: 12px;
+            margin-bottom: 9px;
+        }
+
+        .page-container.half-a4 .notes-box {
+            padding: 6px 10px;
+            font-size: 9.5px;
+        }
+
+        .page-container.half-a4 .notes-box strong {
+            font-size: 10px;
+            margin-bottom: 2px;
+        }
+
+        .page-container.half-a4 .terbilang-text {
+            margin-top: 4px;
+            padding-top: 4px;
+            font-size: 9.5px;
+        }
+
+        .page-container.half-a4 .totals-table {
+            width: 235px;
+            font-size: 10px;
+        }
+
+        .page-container.half-a4 .totals-table td {
+            padding: 3px 6px;
+        }
+
+        .page-container.half-a4 .totals-table tr.grand-total {
+            font-size: 11.5px;
+        }
+
+        .page-container.half-a4 .signatures-grid {
+            margin-top: 10px;
+            gap: 10px;
+        }
+
+        .page-container.half-a4 .sig-box {
+            padding-top: 4px;
+        }
+
+        .page-container.half-a4 .sig-title {
+            font-size: 9.5px;
+            margin-bottom: 26px;
+        }
+
+        .page-container.half-a4 .sig-name {
+            font-size: 10px;
+            min-width: 110px;
+        }
+
+        .page-container.half-a4 .sig-role {
+            font-size: 9px;
+        }
+
+        .page-container.half-a4 .doc-footer {
+            margin-top: 8px;
+            padding-top: 5px;
+            font-size: 8.5px;
+        }
+
+        @media print {
+            body.half-a4-print .page-container.half-a4 {
+                width: 100% !important;
+                max-width: none !important;
+                min-height: 0 !important;
+                max-height: 138mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+        }
     </style>
+    @yield('print_page_style')
 </head>
-<body>
+<body class="@yield('body_class')">
 
     <!-- Screen Action Bar -->
     <div class="print-toolbar">
@@ -401,6 +578,7 @@
             <span style="font-weight: 700; color: #1e293b; font-size: 14px;">
                 @yield('toolbar_title', 'Pratinjau Dokumen Cetak')
             </span>
+            @yield('toolbar_badge')
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
             <button onclick="window.print()" class="btn-action btn-print">
@@ -410,7 +588,7 @@
     </div>
 
     <!-- Paper Container -->
-    <div class="page-container">
+    <div class="page-container @yield('paper_mode')">
         
         @php
             $printBranch = \App\Models\Branch::where('is_main', true)->first() ?: \App\Models\Branch::first();

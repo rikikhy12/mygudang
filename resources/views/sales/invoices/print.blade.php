@@ -1,5 +1,21 @@
 @extends('layouts.print')
 
+@section('body_class', 'half-a4-print')
+@section('paper_mode', 'half-a4')
+@section('toolbar_badge')
+    <span class="paper-size-pill">Format Setengah A4 (210mm &times; 148mm)</span>
+@endsection
+@section('print_page_style')
+    <style>
+        @media print {
+            @page {
+                size: 210mm 148mm;
+                margin: 5mm 7mm;
+            }
+        }
+    </style>
+@endsection
+
 @section('title', 'Cetak Faktur ' . $invoice->invoice_number)
 @section('toolbar_title', 'Faktur Penjualan (Accounts Receivable Invoice)')
 
