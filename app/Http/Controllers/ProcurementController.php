@@ -20,6 +20,7 @@ use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -514,7 +515,7 @@ class ProcurementController extends Controller implements HasMiddleware
         return view('procurement.invoices.create', compact('suppliers', 'warehouses', 'items', 'unbilledGrns', 'selectedGrn'));
     }
 
-    public function invoiceStore(Request $request, InventoryService $inventoryService, JournalService $journalService): RedirectResponse
+    public function invoiceStore(Request $request, InventoryService $inventoryService, JournalService $journalService): RedirectResponse|JsonResponse
     {
         $request->validate([
             'purchase_order_id' => ['nullable', 'exists:purchase_orders,id'],
@@ -619,12 +620,34 @@ class ProcurementController extends Controller implements HasMiddleware
         });
 
         if ($isDraft) {
+            $draftMessage = 'Draft faktur pembelian berhasil disimpan. Konfirmasi faktur untuk mencatat Hutang Usaha (AP).';
+            if ($request->expectsJson()) {
+                session()->flash('success', $draftMessage);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => $draftMessage,
+                    'redirect' => route('procurement.invoices.show', $invoice->id),
+                ]);
+            }
+
             return redirect()
                 ->route('procurement.invoices.show', $invoice->id)
-                ->with('success', 'Draft faktur pembelian berhasil disimpan. Konfirmasi faktur untuk mencatat Hutang Usaha (AP).');
+                ->with('success', $draftMessage);
         }
 
-        return redirect()->route('procurement.invoices.index')->with('success', 'Tagihan Supplier (AP) berhasil dicatat dan diposting.');
+        $confirmedMessage = 'Tagihan Supplier (AP) berhasil dicatat dan diposting.';
+        if ($request->expectsJson()) {
+            session()->flash('success', $confirmedMessage);
+
+            return response()->json([
+                'success' => true,
+                'message' => $confirmedMessage,
+                'redirect' => route('procurement.invoices.index'),
+            ]);
+        }
+
+        return redirect()->route('procurement.invoices.index')->with('success', $confirmedMessage);
     }
 
     /**
@@ -703,7 +726,7 @@ class ProcurementController extends Controller implements HasMiddleware
         PurchaseInvoice $invoice,
         InventoryService $inventoryService,
         JournalService $journalService
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
             return back()->with('error', 'Tagihan yang sudah lunas atau dibatalkan tidak dapat diedit.');
         }
@@ -835,7 +858,18 @@ class ProcurementController extends Controller implements HasMiddleware
             }
         });
 
-        return redirect()->route('procurement.invoices.show', $invoice->id)->with('success', 'Faktur pembelian berhasil diperbarui.');
+        $updateMessage = 'Faktur pembelian berhasil diperbarui.';
+        if ($request->expectsJson()) {
+            session()->flash('success', $updateMessage);
+
+            return response()->json([
+                'success' => true,
+                'message' => $updateMessage,
+                'redirect' => route('procurement.invoices.show', $invoice->id),
+            ]);
+        }
+
+        return redirect()->route('procurement.invoices.show', $invoice->id)->with('success', $updateMessage);
     }
 
     /**

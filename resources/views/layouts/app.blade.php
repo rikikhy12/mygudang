@@ -353,6 +353,126 @@
             }
         });
 
+        // No-refresh AJAX submission for forms marked data-ajax-preserve="true"
+        // Keeps all dynamic rows & user inputs intact when validation errors occur
+        document.addEventListener('submit', async function (e) {
+            const form = e.target;
+            if (!form || !form.matches('form[data-ajax-preserve="true"]')) {
+                return;
+            }
+            if (!form.checkValidity()) {
+                return;
+            }
+
+            e.preventDefault();
+
+            const submitter = e.submitter || form.querySelector('button[type="submit"]');
+            const submitButtons = form.querySelectorAll('button[type="submit"]');
+            const originalHtml = submitter ? submitter.innerHTML : '';
+
+            submitButtons.forEach((btn) => { btn.disabled = true; });
+            if (submitter) {
+                submitter.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Memproses...';
+            }
+
+            const existingAlert = document.getElementById('ajaxFormErrorAlert');
+            if (existingAlert) {
+                existingAlert.remove();
+            }
+
+            const showAjaxErrors = (messages) => {
+                const container = document.querySelector('.erp-content-area') || form.parentElement;
+                const alertEl = document.createElement('div');
+                alertEl.id = 'ajaxFormErrorAlert';
+                alertEl.className = 'alert alert-dismissible bg-light-danger d-flex align-items-center p-4 mb-5 border border-danger border-dashed rounded-3';
+
+                const iconEl = document.createElement('i');
+                iconEl.className = 'ki-outline ki-cross-circle fs-2 text-danger me-3 flex-shrink-0';
+                alertEl.appendChild(iconEl);
+
+                const bodyEl = document.createElement('div');
+                bodyEl.className = 'd-flex flex-column';
+
+                const titleEl = document.createElement('strong');
+                titleEl.className = 'text-danger fs-7';
+                titleEl.textContent = 'Perhatian:';
+                bodyEl.appendChild(titleEl);
+
+                const ulEl = document.createElement('ul');
+                ulEl.className = 'mb-0 ps-3 text-danger fs-8';
+                messages.forEach((msg) => {
+                    const li = document.createElement('li');
+                    li.textContent = msg;
+                    ulEl.appendChild(li);
+                });
+                bodyEl.appendChild(ulEl);
+                alertEl.appendChild(bodyEl);
+
+                const closeBtn = document.createElement('button');
+                closeBtn.type = 'button';
+                closeBtn.className = 'btn btn-icon btn-sm ms-auto';
+                closeBtn.innerHTML = '<i class="ki-outline ki-cross fs-3 text-danger"></i>';
+                closeBtn.addEventListener('click', () => alertEl.remove());
+                alertEl.appendChild(closeBtn);
+
+                container.prepend(alertEl);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            try {
+                const formData = new FormData(form);
+                if (submitter && submitter.name) {
+                    formData.set(submitter.name, submitter.value);
+                }
+
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                const contentType = response.headers.get('content-type') || '';
+                if (contentType.includes('application/json')) {
+                    const data = await response.json();
+                    if (response.ok && data.success) {
+                        window.location.href = data.redirect || window.location.href;
+                        return;
+                    }
+
+                    const messages = [];
+                    if (data.errors && typeof data.errors === 'object') {
+                        Object.values(data.errors).forEach((arr) => {
+                            if (Array.isArray(arr)) {
+                                arr.forEach((m) => messages.push(String(m)));
+                            } else if (arr) {
+                                messages.push(String(arr));
+                            }
+                        });
+                    }
+                    if (messages.length === 0) {
+                        messages.push(data.message || 'Terjadi kesalahan validasi. Silakan periksa kembali isian formulir.');
+                    }
+                    showAjaxErrors(messages);
+                } else if (response.ok && response.redirected) {
+                    window.location.href = response.url;
+                    return;
+                } else {
+                    showAjaxErrors(['Terjadi kesalahan saat menyimpan data (HTTP ' + response.status + '). Silakan cek kembali input Anda.']);
+                }
+            } catch (err) {
+                showAjaxErrors(['Gagal terhubung ke server. Periksa koneksi Anda lalu coba simpan lagi.']);
+            } finally {
+                submitButtons.forEach((btn) => { btn.disabled = false; });
+                if (submitter) {
+                    submitter.innerHTML = originalHtml;
+                }
+            }
+        });
+
         // Initialize Select2 across all elements with data-control="select2"
         $(document).ready(function () {
             if ($.fn.select2) {

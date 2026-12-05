@@ -41,7 +41,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('sales.invoices.store') }}" id="sinvForm">
+        <form method="POST" action="{{ route('sales.invoices.store') }}" id="sinvForm" data-ajax-preserve="true">
             @csrf
             
             <div class="card-body p-6">

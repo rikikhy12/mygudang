@@ -842,7 +842,18 @@ class SalesController extends Controller implements HasMiddleware
             $invoice->update(['journal_id' => $journal->id]);
         });
 
-        return redirect()->route('sales.invoices.index')->with('success', 'Faktur Penjualan berhasil dibuat dan dijurnal ke Piutang Usaha & Pendapatan.');
+        $successMessage = 'Faktur Penjualan berhasil dibuat dan dijurnal ke Piutang Usaha & Pendapatan.';
+        if ($request->expectsJson()) {
+            session()->flash('success', $successMessage);
+
+            return response()->json([
+                'success' => true,
+                'message' => $successMessage,
+                'redirect' => route('sales.invoices.index'),
+            ]);
+        }
+
+        return redirect()->route('sales.invoices.index')->with('success', $successMessage);
     }
 
     public function invoiceEdit(SalesInvoice $invoice)
@@ -1133,7 +1144,18 @@ class SalesController extends Controller implements HasMiddleware
             }
         });
 
-        return redirect()->route('sales.invoices.show', $invoice->id)->with('success', 'Faktur Penjualan berhasil diperbarui dan jurnal disesuaikan.');
+        $successMessage = 'Faktur Penjualan berhasil diperbarui dan jurnal disesuaikan.';
+        if ($request->expectsJson()) {
+            session()->flash('success', $successMessage);
+
+            return response()->json([
+                'success' => true,
+                'message' => $successMessage,
+                'redirect' => route('sales.invoices.show', $invoice->id),
+            ]);
+        }
+
+        return redirect()->route('sales.invoices.show', $invoice->id)->with('success', $successMessage);
     }
 
     /**

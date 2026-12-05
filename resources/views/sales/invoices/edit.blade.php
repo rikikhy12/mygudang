@@ -46,7 +46,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('sales.invoices.update', $invoice->id) }}" id="sinvEditForm">
+        <form method="POST" action="{{ route('sales.invoices.update', $invoice->id) }}" id="sinvEditForm" data-ajax-preserve="true">
             @csrf
             @method('PUT')
             

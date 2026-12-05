@@ -55,7 +55,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('procurement.invoices.store') }}" id="invForm">
+        <form method="POST" action="{{ route('procurement.invoices.store') }}" id="invForm" data-ajax-preserve="true">
             @csrf
             
             <div class="card-body p-6">
