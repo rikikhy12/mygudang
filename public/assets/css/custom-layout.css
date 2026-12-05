@@ -1,0 +1,984 @@
+/* ========================================================
+   MYGUDANG ERP - Metronic 8.2 Custom Clean Layout
+   Standardized from BukuTamu Enterprise UI/UX
+   ======================================================== */
+
+:root {
+    --erp-sidebar-width: 260px;
+    --erp-sidebar-collapsed-width: 70px;
+    --erp-header-height: 64px;
+    --erp-footer-height: 50px;
+    --erp-sidebar-bg: #0f172a;
+    --erp-sidebar-border: #1e293b;
+    --erp-body-bg: #f8fafc;
+    --primary-color: #2563eb;
+    --primary-hover: #1d4ed8;
+    --card-border: #e2e8f0;
+    --bg-subtle: #f8fafc;
+}
+
+body {
+    background-color: var(--erp-body-bg) !important;
+    font-family: 'GT Walsheim Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-size: 13.5px;
+    color: #1e293b;
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6, .fw-bolder, .fw-bold, .card-title, .modal-title, .page-heading {
+    font-family: 'GT Walsheim Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    letter-spacing: -0.015em;
+}
+
+/* ========================================================
+   0. Auth / Login Clean Card (Metronic 8.2 Standard)
+   ======================================================== */
+.auth-wrapper {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f1f5f9;
+    padding: 20px;
+}
+
+.auth-card-clean {
+    width: 100%;
+    max-width: 460px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+    border: 1px solid #e2e8f0;
+    padding: 40px 36px;
+}
+
+.brand-icon-wrap {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 24px;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    margin: 0 auto 16px;
+}
+
+.auth-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: #0f172a;
+    text-align: center;
+    margin-bottom: 4px;
+}
+
+.auth-desc {
+    font-size: 13px;
+    color: #64748b;
+    text-align: center;
+    margin-bottom: 24px;
+}
+
+.input-group-clean {
+    margin-bottom: 16px;
+    text-align: left;
+}
+
+.input-group-clean label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+}
+
+.input-wrap {
+    position: relative;
+}
+
+.input-wrap input,
+.input-wrap input.form-control,
+.input-wrap input.form-control-sm {
+    width: 100%;
+    height: 44px !important;
+    padding-left: 44px !important;
+    padding-right: 44px !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    border-radius: 8px !important;
+    border: 1px solid #cbd5e1 !important;
+    font-size: 13.5px !important;
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
+}
+
+.input-wrap input:focus {
+    outline: none;
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+}
+
+.input-wrap .field-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 18px;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.input-wrap .pwd-toggle {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 0;
+    z-index: 2;
+}
+
+.input-wrap .pwd-toggle:hover {
+    color: #2563eb;
+}
+
+.btn-auth-submit {
+    width: 100%;
+    height: 44px;
+    border-radius: 8px;
+    background: #2563eb;
+    border: none;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 13.5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-auth-submit:hover {
+    background: #1d4ed8;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+}
+
+/* ========================================================
+   Base Flex Layout: Sidebar (Kiri) + Main Body (Kanan)
+   ======================================================== */
+.erp-layout {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    position: relative;
+    background-color: var(--erp-body-bg);
+}
+
+.sidebar-backdrop {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(2px);
+    z-index: 1045;
+    transition: opacity 0.25s ease;
+}
+
+body.mobile-sidebar-open .sidebar-backdrop {
+    display: block;
+}
+
+/* ----------------------------------------------------
+   1. SIDEBAR (Kiri)
+   ---------------------------------------------------- */
+.erp-sidebar {
+    width: var(--erp-sidebar-width);
+    min-width: var(--erp-sidebar-width);
+    max-width: var(--erp-sidebar-width);
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    background-color: var(--erp-sidebar-bg);
+    border-right: 1px solid var(--erp-sidebar-border);
+    display: flex;
+    flex-direction: column;
+    z-index: 1050;
+    transition: width 0.25s ease, min-width 0.25s ease, left 0.25s ease;
+}
+
+.erp-sidebar.is-collapsed {
+    width: var(--erp-sidebar-collapsed-width);
+    min-width: var(--erp-sidebar-collapsed-width);
+    max-width: var(--erp-sidebar-collapsed-width);
+}
+
+.erp-sidebar .sidebar-brand {
+    height: var(--erp-header-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--erp-sidebar-border);
+    flex-shrink: 0;
+}
+
+.erp-sidebar .sidebar-brand-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 16px;
+    min-width: 0;
+}
+
+.erp-sidebar .sidebar-collapse-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border: none;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.erp-sidebar .sidebar-collapse-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+}
+
+.erp-sidebar.is-collapsed .sidebar-brand-link span,
+.erp-sidebar.is-collapsed .sidebar-brand-text,
+.erp-sidebar.is-collapsed .menu-section-title,
+.erp-sidebar.is-collapsed .menu-label,
+.erp-sidebar.is-collapsed .menu-badge,
+.erp-sidebar.is-collapsed .sidebar-user-meta,
+.erp-sidebar.is-collapsed .sidebar-logout-form {
+    display: none !important;
+}
+
+.erp-sidebar.is-collapsed .sidebar-brand {
+    justify-content: center;
+    padding: 0 8px;
+    gap: 4px;
+}
+
+.erp-sidebar.is-collapsed .sidebar-brand-link {
+    display: none;
+}
+
+.erp-sidebar.is-collapsed .sidebar-link {
+    justify-content: center;
+    padding: 10px 0;
+}
+
+.erp-sidebar.is-collapsed .sidebar-user-footer {
+    justify-content: center !important;
+}
+
+.erp-sidebar .sidebar-nav {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 10px;
+}
+
+.erp-sidebar .sidebar-nav::-webkit-scrollbar {
+    width: 4px;
+}
+
+.erp-sidebar .sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+}
+
+.erp-sidebar .menu-section-title {
+    padding: 12px 10px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748b;
+}
+
+.erp-sidebar .sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: #cbd5e1;
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    transition: all 0.15s ease;
+    margin-bottom: 3px;
+}
+
+.erp-sidebar .sidebar-link .menu-icon {
+    font-size: 18px;
+    color: #94a3b8;
+    flex-shrink: 0;
+    width: 20px;
+    text-align: center;
+    transition: color 0.15s ease;
+}
+
+.erp-sidebar .sidebar-link .menu-label {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.erp-sidebar .sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+}
+
+.erp-sidebar .sidebar-link:hover .menu-icon {
+    color: #60a5fa;
+}
+
+.erp-sidebar .sidebar-link.active {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.erp-sidebar .sidebar-link.active .menu-icon {
+    color: #ffffff;
+}
+
+/* ----------------------------------------------------
+   2. MAIN BODY (Header + Content + Footer)
+   ---------------------------------------------------- */
+.erp-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100vh;
+    background-color: var(--erp-body-bg);
+    margin-left: var(--erp-sidebar-width);
+    width: calc(100% - var(--erp-sidebar-width));
+    transition: margin-left 0.25s ease, width 0.25s ease;
+}
+
+.erp-sidebar.is-collapsed ~ .erp-main {
+    margin-left: var(--erp-sidebar-collapsed-width);
+    width: calc(100% - var(--erp-sidebar-collapsed-width));
+}
+
+/* Header (Atas) */
+.erp-header {
+    height: var(--erp-header-height);
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.erp-header .header-search-trigger {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    width: 100%;
+}
+
+.erp-header .header-search-trigger:hover {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+/* Content Area */
+.erp-content-area {
+    flex: 1;
+    padding: 24px;
+    width: 100%;
+    max-width: 100%;
+}
+
+/* Footer (Bawah) */
+.erp-footer {
+    height: var(--erp-footer-height);
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    font-size: 12px;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+/* Mobile responsive */
+@media (max-width: 991.98px) {
+    .erp-sidebar {
+        position: fixed;
+        left: -260px;
+    }
+    body.mobile-sidebar-open .erp-sidebar {
+        left: 0;
+    }
+    .erp-main,
+    .erp-sidebar.is-collapsed ~ .erp-main {
+        margin-left: 0 !important;
+        width: 100% !important;
+    }
+    .erp-header,
+    .erp-content-area,
+    .erp-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+    .erp-header h4 {
+        font-size: 15px !important;
+    }
+    .auth-card-clean {
+        padding: 28px 20px !important;
+        margin: 12px !important;
+    }
+}
+
+/* ========================================================
+   Content Card Standard (Metronic 8.2 Standard)
+   ======================================================== */
+.card {
+    background-color: #ffffff;
+    border-radius: 12px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.02) !important;
+    margin-bottom: 24px;
+}
+
+.card.card-flush {
+    border: 1px solid #e2e8f0 !important;
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    min-height: 64px;
+    background: transparent;
+    border-bottom: 1px solid #f1f5f9;
+    gap: 12px;
+}
+
+.card-header.border-0 {
+    border-bottom: none;
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    color: #0f172a;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    line-height: 1.25;
+}
+
+.card-title h1,
+.card-title h2,
+.card-title h3,
+.card-title h4,
+.card-header h3.card-title,
+.card-header h4.card-title {
+    margin: 0;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    line-height: 1.25;
+}
+
+.card-header .card-title.flex-column,
+.card-title.flex-column {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 2px;
+}
+
+.card-title span.text-muted,
+.card-title small,
+.card-header span.text-muted {
+    font-size: 12px !important;
+    color: #64748b !important;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+/* Standardize circular icon badges in card headers (matching BukuTamu symbol-35px circle) */
+.card-header .w-40px.h-40px.rounded-3,
+.card-header .card-title-icon {
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 50% !important;
+    background-color: #eff6ff;
+    color: #2563eb;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0;
+}
+
+.card-header .w-40px.h-40px.rounded-3 i,
+.card-header .card-title-icon i {
+    font-size: 18px !important;
+}
+
+.card-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.card-body {
+    padding: 20px 24px;
+}
+
+.badge.badge-circle {
+    width: 24px;
+    height: 24px;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+}
+
+/* ========================================================
+   List Table & Per-Column Search Standard
+   ======================================================== */
+.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.table.align-middle,
+table.dataTable {
+    width: 100%;
+    margin-bottom: 0;
+    vertical-align: middle;
+}
+
+.table.table-row-dashed th,
+table.dataTable thead th {
+    background-color: #f8fafc !important;
+    color: #475569 !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 12px 14px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    white-space: nowrap;
+}
+
+.table.table-row-dashed td,
+table.dataTable tbody td {
+    padding: 12px 14px !important;
+    font-size: 13px;
+    color: #1e293b;
+    border-bottom: 1px solid #f1f5f9 !important;
+    vertical-align: middle;
+}
+
+.table.table-hover tbody tr:hover,
+table.dataTable tbody tr:hover {
+    background-color: #f8fafc !important;
+}
+
+/* Per-Column Filter Row */
+.table-filter-row th,
+.column-search-row th {
+    background-color: #f1f5f9 !important;
+    padding: 6px 8px !important;
+    border-bottom: 2px solid #cbd5e1 !important;
+}
+
+.table-filter-row input,
+.table-filter-row select,
+.column-search-row input {
+    height: 28px !important;
+    min-height: 28px !important;
+    font-size: 11.5px !important;
+    padding: 2px 8px !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    font-weight: 500 !important;
+    color: #1e293b !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    width: 100% !important;
+}
+
+.table-filter-row input:focus,
+.column-search-row input:focus {
+    outline: none !important;
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+}
+
+/* Action Dropdown */
+.dropdown-menu {
+    border-radius: 8px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04) !important;
+    z-index: 1060 !important;
+    min-width: 140px !important;
+}
+
+.dropdown-item {
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    border-radius: 4px;
+    margin: 1px 4px;
+    width: auto;
+}
+
+.dropdown-item:hover {
+    background-color: #f1f5f9;
+}
+
+.dropdown-item.text-danger:hover {
+    background-color: #fef2f2;
+    color: #dc2626 !important;
+}
+
+/* ========================================================
+   Form Standard: form-control-sm & Select2 Solid
+   ======================================================== */
+.form-control-sm,
+.form-select-sm {
+    min-height: 34px !important;
+    font-size: 12.5px !important;
+    padding: 0.35rem 0.75rem !important;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+}
+
+.form-control-sm:focus,
+.form-select-sm:focus {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+}
+
+.form-control-solid,
+.form-select-solid {
+    background-color: #f5f8fa !important;
+    border-color: #e2e8f0 !important;
+    color: #181c32 !important;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.form-control-solid:focus,
+.form-select-solid:focus {
+    background-color: #ffffff !important;
+    border-color: #2563eb !important;
+    color: #181c32 !important;
+    outline: none !important;
+}
+
+.form-label {
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #334155 !important;
+    margin-bottom: 5px !important;
+}
+
+.form-label.required:after {
+    content: " *" !important;
+    color: #ef4444 !important;
+}
+
+.select2-container--bootstrap5 .select2-selection--single,
+.select2-container .select2-selection--single {
+    background-color: #f5f8fa !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px !important;
+    min-height: 34px !important;
+    display: flex !important;
+    align-items: center !important;
+}
+
+.select2-container--bootstrap5 .select2-selection--single .select2-selection__rendered,
+.select2-container .select2-selection--single .select2-selection__rendered {
+    color: #181c32 !important;
+    font-size: 12.5px !important;
+    padding-left: 0.75rem !important;
+    line-height: normal !important;
+}
+
+.select2-container--bootstrap5 .select2-selection--single .select2-selection__arrow,
+.select2-container .select2-selection--single .select2-selection__arrow {
+    height: 100% !important;
+    top: 0 !important;
+    right: 8px !important;
+}
+
+/* ========================================================
+   DataTables & Laravel Pagination (Metronic 8.2 Clean)
+   ======================================================== */
+.dataTables_wrapper {
+    font-size: 13px;
+}
+
+div.dataTables_wrapper div.dataTables_length {
+    display: inline-flex;
+    align-items: center;
+}
+
+div.dataTables_wrapper div.dataTables_length label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 0;
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+div.dataTables_wrapper div.dataTables_length select {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 3px 8px;
+    background: #ffffff;
+    font-size: 12px;
+    height: 30px;
+    color: #334155;
+    cursor: pointer;
+}
+
+.dataTables_wrapper .dataTables_paginate {
+    margin-top: 8px;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button {
+    padding: 5px 11px !important;
+    border-radius: 6px !important;
+    margin: 0 2px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #4b5563 !important;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+    background: #eff6ff !important;
+    color: #2563eb !important;
+    border-color: #bfdbfe !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button.current,
+.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+    background: #2563eb !important;
+    color: #ffffff !important;
+    border: 1px solid #2563eb !important;
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
+}
+
+.pagination {
+    display: inline-flex !important;
+    padding-left: 0 !important;
+    list-style: none !important;
+    margin: 0 !important;
+    gap: 4px !important;
+    align-items: center !important;
+}
+
+.pagination .page-item {
+    display: inline-block !important;
+}
+
+.pagination .page-item .page-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #4b5563 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px !important;
+    text-decoration: none !important;
+    transition: all 0.2s ease !important;
+}
+
+.pagination .page-item.active .page-link {
+    color: #ffffff !important;
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25) !important;
+}
+
+.pagination .page-item.disabled .page-link {
+    color: #94a3b8 !important;
+    background-color: #f8fafc !important;
+    border-color: #f1f5f9 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+}
+
+.pagination .page-item:not(.active):not(.disabled) .page-link:hover {
+    color: #2563eb !important;
+    background-color: #eff6ff !important;
+    border-color: #cbd5e1 !important;
+}
+
+.pagination svg,
+nav[role="navigation"] svg {
+    width: 16px !important;
+    height: 16px !important;
+    max-width: 16px !important;
+    max-height: 16px !important;
+    display: inline-block !important;
+    vertical-align: middle !important;
+}
+
+/* ========================================================
+   POS Fullscreen Mode & Product Cards
+   ======================================================== */
+.card-hover-shadow {
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.card-hover-shadow:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08) !important;
+    border-color: #2563eb !important;
+}
+
+body.pos-fullscreen-mode .erp-sidebar,
+body.pos-fullscreen-mode .erp-header,
+body.pos-fullscreen-mode .erp-footer {
+    display: none !important;
+}
+
+body.pos-fullscreen-mode .erp-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-height: 100vh !important;
+    background-color: #f1f5f9 !important;
+}
+
+body.pos-fullscreen-mode .erp-content-area {
+    padding: 12px 18px !important;
+}
+
+/* ========================================================
+   Badge High Contrast Readability Rules (BukuTamu Standard)
+   ======================================================== */
+.badge.badge-light-secondary {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.badge.badge-light {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+.badge.badge-light-dark {
+    background-color: #334155 !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+.badge.badge-light-primary {
+    background-color: #dbeafe !important;
+    color: #1e40af !important;
+    font-weight: 700 !important;
+    border: 1px solid #bfdbfe !important;
+}
+
+.badge.badge-light-success {
+    background-color: #dcfce7 !important;
+    color: #15803d !important;
+    font-weight: 700 !important;
+    border: 1px solid #bbf7d0 !important;
+}
+
+.badge.badge-light-warning {
+    background-color: #fef3c7 !important;
+    color: #b45309 !important;
+    font-weight: 700 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.badge.badge-light-danger {
+    background-color: #fee2e2 !important;
+    color: #b91c1c !important;
+    font-weight: 700 !important;
+    border: 1px solid #fecaca !important;
+}
+
+.badge.badge-light-info {
+    background-color: #e0f2fe !important;
+    color: #0369a1 !important;
+    font-weight: 700 !important;
+    border: 1px solid #bae6fd !important;
+}

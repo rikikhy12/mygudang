@@ -16,8 +16,8 @@
             <div class="card-body p-5">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="text-gray-500 fs-7 fw-semibold">Total Kas & Bank</span>
-                    <div class="symbol symbol-30px symbol-circle bg-light-primary">
-                        <span class="symbol-label"><i class="bi bi-wallet2 text-primary fs-6"></i></span>
+                    <div class="symbol symbol-35px symbol-circle bg-light-primary">
+                        <span class="symbol-label"><i class="ki-outline ki-wallet text-primary fs-4"></i></span>
                     </div>
                 </div>
                 <div class="fs-2 fw-bold text-gray-900 mb-2">
@@ -37,8 +37,8 @@
             <div class="card-body p-5">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="text-gray-500 fs-7 fw-semibold">Piutang Usaha (AR)</span>
-                    <div class="symbol symbol-30px symbol-circle bg-light-info">
-                        <span class="symbol-label"><i class="bi bi-receipt-cutoff text-info fs-6"></i></span>
+                    <div class="symbol symbol-35px symbol-circle bg-light-info">
+                        <span class="symbol-label"><i class="ki-outline ki-cheque text-info fs-4"></i></span>
                     </div>
                 </div>
                 <div class="fs-2 fw-bold text-gray-900 mb-2">
@@ -58,8 +58,8 @@
             <div class="card-body p-5">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="text-gray-500 fs-7 fw-semibold">Hutang Usaha (AP)</span>
-                    <div class="symbol symbol-30px symbol-circle bg-light-danger">
-                        <span class="symbol-label"><i class="bi bi-receipt text-danger fs-6"></i></span>
+                    <div class="symbol symbol-35px symbol-circle bg-light-danger">
+                        <span class="symbol-label"><i class="ki-outline ki-bill text-danger fs-4"></i></span>
                     </div>
                 </div>
                 <div class="fs-2 fw-bold text-gray-900 mb-2">
@@ -79,8 +79,8 @@
             <div class="card-body p-5">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="text-gray-500 fs-7 fw-semibold">Nilai Persediaan</span>
-                    <div class="symbol symbol-30px symbol-circle bg-light-success">
-                        <span class="symbol-label"><i class="bi bi-boxes text-success fs-6"></i></span>
+                    <div class="symbol symbol-35px symbol-circle bg-light-success">
+                        <span class="symbol-label"><i class="ki-outline ki-cube-2 text-success fs-4"></i></span>
                     </div>
                 </div>
                 <div class="fs-2 fw-bold text-gray-900 mb-2">
@@ -101,9 +101,14 @@
     <div class="col-xl-6">
         <div class="card card-flush shadow-sm h-100">
             <div class="card-header pt-5">
-                <div class="card-title d-flex flex-column">
-                    <h3 class="card-label fw-bold text-gray-900 fs-5 mb-1">Rincian Operasional Finansial</h3>
-                    <span class="text-gray-500 fs-8 fw-semibold">Status real-time transaksi penjualan, pembelian & laba berjalan</span>
+                <div class="card-title d-flex align-items-center gap-3">
+                    <span class="symbol symbol-35px symbol-circle bg-light-primary text-primary d-inline-flex align-items-center justify-content-center">
+                        <i class="ki-outline ki-graph-up fs-4 text-primary"></i>
+                    </span>
+                    <div class="d-flex flex-column">
+                        <h4 class="fw-bold m-0 text-gray-900">Rincian Operasional Finansial</h4>
+                        <span class="text-muted fs-8 fw-semibold">Status real-time transaksi penjualan, pembelian &amp; laba berjalan</span>
+                    </div>
                 </div>
                 <div class="card-toolbar">
                     <a href="{{ route('accounting.reports.profit-loss') }}" class="btn btn-sm btn-light-primary fw-semibold fs-8">

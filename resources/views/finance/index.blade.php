@@ -26,12 +26,12 @@
 
 <div class="card card-flush shadow-sm">
     <div class="card-header bg-white py-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center">
-            <div class="w-40px h-40px rounded-3 bg-light-primary text-primary d-flex align-items-center justify-content-center me-3 shadow-xs">
-                <i class="bi bi-wallet2 fs-3 text-primary"></i>
-            </div>
-            <div>
-                <h3 class="card-title fw-bolder text-gray-900 m-0 fs-5">Mutasi Kas & Rekening Bank</h3>
+        <div class="card-title d-flex align-items-center gap-3">
+            <span class="symbol symbol-35px symbol-circle bg-light-primary text-primary d-inline-flex align-items-center justify-content-center">
+                <i class="ki-outline ki-wallet fs-4 text-primary"></i>
+            </span>
+            <div class="d-flex flex-column">
+                <h4 class="fw-bold text-gray-900 m-0">Mutasi Kas &amp; Rekening Bank</h4>
                 <span class="text-muted fs-8 fw-semibold">Pencatatan kas masuk, kas keluar operasional, dan transfer antar rekening</span>
             </div>
         </div>
