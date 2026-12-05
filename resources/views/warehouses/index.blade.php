@@ -29,9 +29,11 @@
                 <span class="text-muted fs-8 fw-semibold">Kelola lokasi fisik penyimpanan inventori dan pemetaan cabang penanggung jawab</span>
             </div>
         </div>
-        <a href="{{ route('warehouses.create') }}" class="btn btn-primary btn-sm fw-bold">
-            <i class="bi bi-plus-circle me-1"></i> Tambah Gudang Baru
-        </a>
+        @if(auth()->user()?->hasPermission('create_master_warehouses'))
+            <a href="{{ route('warehouses.create') }}" class="btn btn-primary btn-sm fw-bold">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Gudang Baru
+            </a>
+        @endif
     </div>
 
     <div class="card-body p-0">
@@ -89,16 +91,21 @@
                                         <i class="bi bi-gear-fill me-1"></i> Aksi
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                        @if(auth()->user()?->hasPermission('edit_master_warehouses'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('warehouses.edit', $wh->id) }}">
                                                 <i class="bi bi-pencil-square text-primary me-2"></i> Edit Gudang
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('create_master_warehouses'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('warehouses.create') }}?copy_id={{ $wh->id }}">
                                                 <i class="bi bi-files text-info me-2"></i> Salin / Duplikasi
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('delete_master_warehouses'))
                                         <li><hr class="dropdown-divider my-1"></li>
                                         <li>
                                             <form action="{{ route('warehouses.destroy', $wh->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus gudang {{ $wh->name }}?');">
@@ -109,6 +116,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                     </ul>
                                 </div>
                             </td>

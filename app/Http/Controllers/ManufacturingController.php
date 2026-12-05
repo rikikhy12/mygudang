@@ -13,10 +13,28 @@ use App\Models\WorkOrder;
 use App\Services\InventoryService;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class ManufacturingController extends Controller
+class ManufacturingController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_manufacturing_bom', only: ['bomIndex']),
+            new Middleware('permission:create_manufacturing_bom', only: ['bomCreate', 'bomStore']),
+            new Middleware('permission:edit_manufacturing_bom', only: ['bomEdit', 'bomUpdate']),
+            new Middleware('permission:delete_manufacturing_bom', only: ['bomDestroy']),
+            new Middleware('permission:view_manufacturing_routing', only: ['routingIndex']),
+            new Middleware('permission:create_manufacturing_routing', only: ['routingCreate', 'routingStore']),
+            new Middleware('permission:edit_manufacturing_routing', only: ['routingEdit', 'routingUpdate']),
+            new Middleware('permission:delete_manufacturing_routing', only: ['routingDestroy']),
+            new Middleware('permission:view_manufacturing_wo', only: ['workOrderIndex', 'workOrderShow']),
+            new Middleware('permission:create_manufacturing_wo', only: ['workOrderCreate', 'workOrderStore']),
+            new Middleware('permission:edit_manufacturing_wo', only: ['advanceStep', 'completeWorkOrder']),
+        ];
+    }
     // ==========================================
     // 1. BILL OF MATERIALS (BOM)
     // ==========================================

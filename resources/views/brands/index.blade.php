@@ -29,9 +29,11 @@
                 <span class="text-muted fs-8 fw-semibold">Kelola label merk dagang dan produsen untuk pengelompokan barang</span>
             </div>
         </div>
-        <a href="{{ route('brands.create') }}" class="btn btn-primary btn-sm fw-bold">
-            <i class="bi bi-plus-circle me-1"></i> Tambah Merk Baru
-        </a>
+        @if(auth()->user()?->hasPermission('create_master_brands'))
+            <a href="{{ route('brands.create') }}" class="btn btn-primary btn-sm fw-bold">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Merk Baru
+            </a>
+        @endif
     </div>
 
     <div class="card-body p-0">
@@ -79,16 +81,21 @@
                                         <i class="bi bi-gear-fill me-1"></i> Aksi
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                        @if(auth()->user()?->hasPermission('edit_master_brands'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('brands.edit', $brand->id) }}">
                                                 <i class="bi bi-pencil-square text-primary me-2"></i> Edit Merk
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('create_master_brands'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('brands.create') }}?copy_id={{ $brand->id }}">
                                                 <i class="bi bi-files text-info me-2"></i> Salin / Duplikasi
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('delete_master_brands'))
                                         <li><hr class="dropdown-divider my-1"></li>
                                         <li>
                                             <form action="{{ route('brands.destroy', $brand->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus merk {{ $brand->name }}?');">
@@ -99,6 +106,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                     </ul>
                                 </div>
                             </td>

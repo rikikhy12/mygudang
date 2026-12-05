@@ -74,7 +74,7 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail DO
                                         </a>
                                     </li>
-                                    @if($do->invoices->count() == 0)
+                                    @if($do->invoices->where('status', '!=', 'cancelled')->count() == 0)
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('sales.invoices.create', ['do_id' => $do->id]) }}">
                                             <i class="bi bi-receipt-cutoff text-primary me-2"></i> Buat Faktur (AR)

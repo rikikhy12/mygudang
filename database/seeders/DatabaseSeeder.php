@@ -78,6 +78,50 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // Attach matching granular CRUD permissions (already seeded by migration 000028)
+        $granularGroups = [
+            'master' => ['master_coa', 'master_categories', 'master_items', 'master_brands', 'master_contacts', 'master_branches', 'master_warehouses', 'beginning_balances'],
+            'procurement' => ['procurement_pr', 'procurement_po', 'procurement_grn', 'procurement_invoices', 'procurement_returns'],
+            'sales' => ['sales_pos', 'sales_so', 'sales_do', 'sales_invoices', 'sales_returns', 'sales_reports'],
+            'inventory' => ['inventory_stock', 'inventory_ledger', 'inventory_adjustments', 'inventory_transfers'],
+            'assets' => ['fixed_assets', 'assets_depreciation'],
+            'finance' => ['finance_cash', 'finance_deposits', 'finance_cash_in', 'finance_cash_out', 'finance_transfers'],
+            'accounting' => ['accounting_journals', 'accounting_gl', 'accounting_trial_balance', 'accounting_profit_loss', 'accounting_balance_sheet', 'accounting_ar_aging', 'accounting_ap_aging'],
+        ];
+
+        $allGranular = Permission::where(function ($q) use ($granularGroups) {
+            foreach ($granularGroups as $mods) {
+                foreach ($mods as $m) {
+                    $q->orWhere('name', 'like', "%_{$m}");
+                }
+            }
+            $q->orWhere('name', 'like', '%_system_%')
+                ->orWhere('name', 'like', '%_manufacturing_%');
+        })->get();
+
+        if ($allGranular->isNotEmpty()) {
+            $roles['admin']->permissions()->syncWithoutDetaching($allGranular->pluck('id')->all());
+
+            $assignDomainGranular = function (Role $role, array $domains) use ($granularGroups): void {
+                $names = [];
+                foreach ($domains as $d) {
+                    foreach ($granularGroups[$d] ?? [] as $m) {
+                        foreach (['view', 'create', 'edit', 'delete', 'print'] as $act) {
+                            $names[] = "{$act}_{$m}";
+                        }
+                    }
+                }
+                $ids = Permission::whereIn('name', $names)->pluck('id')->all();
+                if ($ids !== []) {
+                    $role->permissions()->syncWithoutDetaching($ids);
+                }
+            };
+
+            $assignDomainGranular($roles['finance'], ['finance', 'accounting', 'assets', 'master']);
+            $assignDomainGranular($roles['procurement'], ['procurement', 'inventory', 'master']);
+            $assignDomainGranular($roles['sales'], ['sales', 'inventory', 'master']);
+        }
+
         // Create Users
         $adminUser = User::create([
             'name' => 'Administrator ERP',

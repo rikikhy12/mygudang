@@ -88,6 +88,7 @@
                         <th class="text-center">Qty Terkirim</th>
                         <th class="text-center">Sisa Qty</th>
                         <th class="text-end">Harga Satuan</th>
+                        <th class="text-end">Titipan / Kg</th>
                         <th class="text-end pe-3">Subtotal</th>
                     </tr>
                 </thead>
@@ -105,6 +106,7 @@
                             {{ fmod(round((float) $item->pending_quantity, 2), 1.0) === 0.0 ? number_format((float) $item->pending_quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->pending_quantity, 2, ',', '.'), '0'), ',') }}
                         </td>
                         <td class="text-end">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                        <td class="text-end">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end pe-3 fw-bold text-gray-900">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
                     </tr>
                     @endforeach
@@ -118,6 +120,12 @@
                     <span>Subtotal:</span>
                     <span class="text-gray-800 fw-semibold">Rp {{ number_format($so->subtotal, 0, ',', '.') }}</span>
                 </div>
+                @if(($so->total_titipan ?? 0) > 0)
+                <div class="d-flex justify-content-between align-items-center mb-2 fs-7 text-muted">
+                    <span>Termasuk Total Titipan:</span>
+                    <span class="text-gray-800 fw-semibold">Rp {{ number_format($so->total_titipan, 0, ',', '.') }}</span>
+                </div>
+                @endif
                 @if($so->discount_amount > 0)
                 <div class="d-flex justify-content-between align-items-center mb-2 fs-7 text-danger">
                     <span>Diskon:</span>

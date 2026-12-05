@@ -5,13 +5,25 @@ namespace App\Http\Controllers;
 use App\Models\ChartOfAccount;
 use App\Models\Contact;
 use App\Models\ContactDeposit;
+use App\Models\Journal;
 use App\Services\JournalService;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class DepositController extends Controller
+class DepositController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_finance_deposits', only: ['customerIndex', 'supplierIndex', 'index']),
+            new Middleware('permission:create_finance_deposits', only: ['create', 'store']),
+            new Middleware('permission:delete_finance_deposits', only: ['destroy']),
+        ];
+    }
+
     public function customerIndex(Request $request)
     {
         return $this->renderIndex($request, 'customer');
@@ -25,6 +37,7 @@ class DepositController extends Controller
     public function index(Request $request)
     {
         $type = $request->get('type', 'customer');
+
         return $this->renderIndex($request, $type);
     }
 
@@ -179,6 +192,7 @@ class DepositController extends Controller
             });
 
             $route = $request->type === 'supplier' ? 'finance.deposits.supplier' : 'finance.deposits.customer';
+
             return redirect()->route($route)->with('success', 'Transaksi Deposit berhasil dicatat dan dijurnal otomatis.');
         } catch (Exception $e) {
             return back()->with('error', 'Gagal mencatat deposit: '.$e->getMessage());
@@ -191,7 +205,7 @@ class DepositController extends Controller
             $type = $deposit->type;
             DB::transaction(function () use ($deposit) {
                 if ($deposit->journal_id) {
-                    $journal = \App\Models\Journal::find($deposit->journal_id);
+                    $journal = Journal::find($deposit->journal_id);
                     if ($journal) {
                         $journal->items()->delete();
                         $journal->delete();
@@ -201,6 +215,7 @@ class DepositController extends Controller
             });
 
             $route = $type === 'supplier' ? 'finance.deposits.supplier' : 'finance.deposits.customer';
+
             return redirect()->route($route)->with('success', 'Transaksi deposit berhasil dibatalkan dan dihapus.');
         } catch (Exception $e) {
             return back()->with('error', 'Gagal menghapus deposit: '.$e->getMessage());

@@ -16,9 +16,11 @@
             </div>
         </div>
         <div class="card-toolbar">
-            <a href="{{ route('coa.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-plus-circle me-1"></i> Tambah Akun COA
-            </a>
+            @if(auth()->user()?->hasPermission('create_master_coa'))
+                <a href="{{ route('coa.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Tambah Akun COA
+                </a>
+            @endif
         </div>
     </div>
 
@@ -106,11 +108,14 @@
                                     Aksi
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                    @if(auth()->user()?->hasPermission('edit_master_coa'))
                                     <li>
                                         <a class="dropdown-item py-2" href="{{ route('coa.edit', $acc->id) }}">
                                             <i class="bi bi-pencil-square text-warning me-2"></i> Edit Akun
                                         </a>
                                     </li>
+                                    @endif
+                                    @if(auth()->user()?->hasPermission('delete_master_coa'))
                                     <li><hr class="dropdown-divider my-1"></li>
                                     <li>
                                         <form action="{{ route('coa.destroy', $acc->id) }}" method="POST" onsubmit="return confirm('Hapus akun {{ $acc->code }} - {{ $acc->name }}?');">
@@ -121,6 +126,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

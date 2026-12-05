@@ -5,9 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class RoleController extends Controller
+class RoleController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_system_roles', only: ['index']),
+            new Middleware('permission:create_system_roles', only: ['create', 'store']),
+            new Middleware('permission:edit_system_roles', only: ['edit', 'update']),
+            new Middleware('permission:delete_system_roles', only: ['destroy']),
+        ];
+    }
+
     public function index()
     {
         $roles = Role::with('permissions')->withCount('users')->get();
@@ -91,7 +103,9 @@ class RoleController extends Controller
                 'master_coa' => ['label' => 'Chart of Accounts (COA)', 'icon' => 'bi-diagram-3-fill'],
                 'master_categories' => ['label' => 'Kategori & GL Setting', 'icon' => 'bi-tags-fill'],
                 'master_items' => ['label' => 'Master Barang & Jasa', 'icon' => 'bi-box-seam-fill'],
+                'master_brands' => ['label' => 'Master Merk (Brand)', 'icon' => 'bi-patch-check-fill'],
                 'master_contacts' => ['label' => 'Supplier & Customer', 'icon' => 'bi-people-fill'],
+                'master_branches' => ['label' => 'Master Cabang', 'icon' => 'bi-geo-alt-fill'],
                 'master_warehouses' => ['label' => 'Master Gudang', 'icon' => 'bi-building'],
                 'beginning_balances' => ['label' => 'Saldo Awal Sistem', 'icon' => 'bi-box-arrow-in-right'],
             ],
@@ -100,12 +114,15 @@ class RoleController extends Controller
                 'procurement_po' => ['label' => 'Purchase Order (PO)', 'icon' => 'bi-cart-check-fill'],
                 'procurement_grn' => ['label' => 'Penerimaan Barang (GRN)', 'icon' => 'bi-box-arrow-in-down'],
                 'procurement_invoices' => ['label' => 'Tagihan Supplier (AP)', 'icon' => 'bi-receipt'],
+                'procurement_returns' => ['label' => 'Retur Pembelian', 'icon' => 'bi-box-arrow-left'],
             ],
             'Sales (Penjualan)' => [
                 'sales_pos' => ['label' => 'Terminal Kasir (POS)', 'icon' => 'bi-calculator-fill'],
                 'sales_so' => ['label' => 'Sales Order (SO)', 'icon' => 'bi-bag-check-fill'],
                 'sales_do' => ['label' => 'Surat Jalan (DO)', 'icon' => 'bi-truck'],
                 'sales_invoices' => ['label' => 'Faktur Penjualan (AR)', 'icon' => 'bi-receipt-cutoff'],
+                'sales_returns' => ['label' => 'Retur Penjualan', 'icon' => 'bi-arrow-return-left'],
+                'sales_reports' => ['label' => 'Laporan Penjualan & Komisi', 'icon' => 'bi-bar-chart-line-fill'],
             ],
             'Manufacturing & Produksi' => [
                 'manufacturing_bom' => ['label' => 'Bill of Materials (BOM)', 'icon' => 'bi-diagram-2-fill'],

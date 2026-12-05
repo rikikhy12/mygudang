@@ -16,9 +16,11 @@
             </div>
         </div>
         <div class="card-toolbar">
-            <a href="{{ route('sales.invoices.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-plus-circle me-1"></i> Buat Faktur Penjualan Baru
-            </a>
+            @if(auth()->user()?->hasPermission('create_sales_invoices'))
+                <a href="{{ route('sales.invoices.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Buat Faktur Penjualan Baru
+                </a>
+            @endif
         </div>
     </div>
 
@@ -48,7 +50,7 @@
                         <td><span class="text-gray-800 fw-semibold">{{ $inv->customer->name }}</span></td>
                         <td>{{ $inv->invoice_date->format('d/m/Y') }}</td>
                         <td>
-                            <span class="{{ $inv->due_date < now() && $inv->status != 'paid' ? 'text-danger fw-bold' : '' }}">
+                            <span class="{{ $inv->due_date < now() && ! in_array($inv->status, ['paid', 'cancelled'], true) ? 'text-danger fw-bold' : '' }}">
                                 {{ $inv->due_date->format('d/m/Y') }}
                             </span>
                         </td>
@@ -59,7 +61,9 @@
                             </span>
                         </td>
                         <td>
-                            @if($inv->status == 'paid')
+                            @if($inv->status == 'cancelled')
+                                <span class="badge badge-light-dark fw-bold">Dibatalkan</span>
+                            @elseif($inv->status == 'paid')
                                 <span class="badge badge-light-success fw-bold">Paid (Lunas)</span>
                             @elseif($inv->status == 'partial')
                                 <span class="badge badge-light-warning fw-bold">Partial</span>
@@ -78,18 +82,29 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Faktur
                                         </a>
                                     </li>
-                                    @if($inv->status !== 'paid')
+                                    @if(! in_array($inv->status, ['paid', 'cancelled'], true) && auth()->user()?->hasPermission('edit_sales_invoices'))
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('sales.invoices.edit', $inv->id) }}">
                                             <i class="bi bi-pencil-square text-primary me-2"></i> Edit Faktur
                                         </a>
                                     </li>
                                     @endif
-                                    @if($inv->remaining_balance > 0)
+                                    @if($inv->status !== 'cancelled' && $inv->remaining_balance > 0 && auth()->user()?->hasPermission('create_finance_cash_in'))
                                     <li>
                                         <a class="dropdown-item py-2 text-success" href="{{ route('finance.cash-in.create', ['sales_invoice_id' => $inv->id]) }}">
                                             <i class="bi bi-cash-stack text-success me-2"></i> Terima Pembayaran
                                         </a>
+                                    </li>
+                                    @endif
+                                    @if($inv->status !== 'cancelled' && ($inv->pos_shift_id !== null || (float) $inv->paid_amount <= 0) && (auth()->user()?->hasPermission('edit_sales_invoices') || auth()->user()?->hasPermission('delete_sales_invoices')))
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <form method="POST" action="{{ route('sales.invoices.cancel', $inv->id) }}" onsubmit="return confirm('Yakin ingin membatalkan faktur {{ $inv->invoice_number }}? Stok dan jurnal pembalik akan diproses otomatis.');">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item py-2 text-danger">
+                                                <i class="bi bi-x-circle text-danger me-2"></i> Batalkan Faktur
+                                            </button>
+                                        </form>
                                     </li>
                                     @endif
                                 </ul>

@@ -99,6 +99,7 @@
                     <div class="col-md-4">
                         <label class="form-label fs-7 fw-semibold text-gray-700">Status Keaktifan</label>
                         <div class="form-check form-check-solid p-3 rounded bg-light border border-gray-200">
+                            <input type="hidden" name="is_active" value="0" />
                             <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" value="1" id="contactIsActive" {{ old('is_active', $contact->is_active) ? 'checked' : '' }} />
                             <label class="form-check-label fw-semibold text-gray-800 fs-7" for="contactIsActive">
                                 Rekanan Aktif Beroperasi

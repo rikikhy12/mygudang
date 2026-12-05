@@ -16,6 +16,7 @@ class SalesReturnItem extends Model
         'quantity',
         'koli',
         'unit_price',
+        'titipan',
         'total_price',
         'reason',
     ];
@@ -23,6 +24,7 @@ class SalesReturnItem extends Model
     protected $casts = [
         'quantity' => 'decimal:2',
         'unit_price' => 'decimal:2',
+        'titipan' => 'decimal:2',
         'total_price' => 'decimal:2',
     ];
 

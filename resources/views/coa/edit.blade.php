@@ -117,6 +117,7 @@
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <div class="form-check form-check-solid p-3 rounded-3 bg-light border border-gray-200">
+                            <input type="hidden" name="is_cash_or_bank" value="0" />
                             <input class="form-check-input ms-0 me-2" type="checkbox" name="is_cash_or_bank" value="1" id="is_cash_or_bank" {{ old('is_cash_or_bank', $coa->is_cash_or_bank) ? 'checked' : '' }} />
                             <label class="form-check-label fw-semibold text-gray-800 fs-7" for="is_cash_or_bank">
                                 Rekening Kas / Bank Likuid
@@ -125,6 +126,7 @@
                     </div>
                     <div class="col-md-6">
                         <div class="form-check form-check-solid p-3 rounded-3 bg-light border border-gray-200">
+                            <input type="hidden" name="is_active" value="0" />
                             <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" value="1" id="is_active" {{ old('is_active', $coa->is_active) ? 'checked' : '' }} />
                             <label class="form-check-label fw-semibold text-gray-800 fs-7" for="is_active">
                                 Status Akun Aktif

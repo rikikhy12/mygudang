@@ -5,10 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class BranchController extends Controller
+class BranchController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_branches', only: ['index']),
+            new Middleware('permission:create_master_branches', only: ['create', 'store']),
+            new Middleware('permission:edit_master_branches', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_branches', only: ['destroy']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Branch::with(['cashAccount', 'depositAccount'])->withCount('warehouses');

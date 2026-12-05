@@ -58,10 +58,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
     // 1. User & Role Management
-    Route::middleware(['permission:manage_users'])->group(function () {
-        Route::resource('users', UserController::class);
-        Route::resource('roles', RoleController::class);
-    });
+    Route::resource('users', UserController::class);
+    Route::resource('roles', RoleController::class);
 
     // 2. Master Data & Quick Modals
     Route::post('contacts/quick-store', [ContactController::class, 'quickStore'])->name('contacts.quick-store');
@@ -69,24 +67,20 @@ Route::middleware(['auth'])->group(function () {
     Route::post('items/quick-store', [ItemController::class, 'quickStore'])->name('items.quick-store');
     Route::post('coa/quick-store', [ChartOfAccountController::class, 'quickStore'])->name('coa.quick-store');
 
-    Route::middleware(['permission:view_master'])->group(function () {
-        Route::resource('branches', BranchController::class);
-        Route::resource('brands', BrandController::class);
-        Route::resource('coa', ChartOfAccountController::class);
-        Route::resource('categories', ItemCategoryController::class);
-        Route::resource('contacts', ContactController::class);
-        Route::resource('warehouses', WarehouseController::class);
-    });
+    Route::resource('branches', BranchController::class);
+    Route::resource('brands', BrandController::class);
+    Route::resource('coa', ChartOfAccountController::class);
+    Route::resource('categories', ItemCategoryController::class);
+    Route::resource('contacts', ContactController::class);
+    Route::resource('warehouses', WarehouseController::class);
 
-    Route::middleware(['permission:view_master_items'])->group(function () {
-        Route::get('items/import', [ItemImportController::class, 'index'])->name('items.import');
-        Route::get('items/import/template', [ItemImportController::class, 'downloadTemplate'])->name('items.import.template');
-        Route::post('items/import/preview', [ItemImportController::class, 'preview'])->name('items.import.preview');
-        Route::post('items/import/store', [ItemImportController::class, 'store'])->name('items.import.store');
-        Route::post('items/{item}/duplicate', [ItemController::class, 'duplicate'])->name('items.duplicate');
-        Route::resource('items', ItemController::class);
-        Route::get('items/{item}/stock-card', [ItemController::class, 'stockCard'])->name('items.stock-card');
-    });
+    Route::get('items/import', [ItemImportController::class, 'index'])->name('items.import');
+    Route::get('items/import/template', [ItemImportController::class, 'downloadTemplate'])->name('items.import.template');
+    Route::post('items/import/preview', [ItemImportController::class, 'preview'])->name('items.import.preview');
+    Route::post('items/import/store', [ItemImportController::class, 'store'])->name('items.import.store');
+    Route::post('items/{item}/duplicate', [ItemController::class, 'duplicate'])->name('items.duplicate');
+    Route::resource('items', ItemController::class);
+    Route::get('items/{item}/stock-card', [ItemController::class, 'stockCard'])->name('items.stock-card');
 
     // 3. Procurement (Pembelian)
     Route::prefix('procurement')->name('procurement.')->group(function () {
@@ -119,6 +113,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('invoices/create', [ProcurementController::class, 'invoiceCreate'])->name('invoices.create');
         Route::post('invoices', [ProcurementController::class, 'invoiceStore'])->name('invoices.store');
         Route::post('invoices/{invoice}/confirm', [ProcurementController::class, 'invoiceConfirm'])->name('invoices.confirm');
+        Route::post('invoices/{invoice}/cancel', [ProcurementController::class, 'invoiceCancel'])->name('invoices.cancel');
         Route::get('invoices/{invoice}', [ProcurementController::class, 'invoiceShow'])->name('invoiceShow');
         Route::get('invoices/{invoice}/show', [ProcurementController::class, 'invoiceShow'])->name('invoices.show');
         Route::get('invoices/{invoice}/print', [ProcurementController::class, 'invoicePrint'])->name('invoices.print');
@@ -164,6 +159,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('invoices/{invoice}/print', [SalesController::class, 'invoicePrint'])->name('invoices.print');
         Route::get('invoices/{invoice}/edit', [SalesController::class, 'invoiceEdit'])->name('invoices.edit');
         Route::put('invoices/{invoice}', [SalesController::class, 'invoiceUpdate'])->name('invoices.update');
+        Route::post('invoices/{invoice}/cancel', [SalesController::class, 'invoiceCancel'])->name('invoices.cancel');
         Route::delete('invoices/{invoice}', [SalesController::class, 'invoiceDestroy'])->name('invoices.destroy');
 
         // Sales Returns (Retur Penjualan)

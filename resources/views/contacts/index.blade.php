@@ -23,9 +23,11 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('contacts.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-person-plus-fill me-1"></i> Tambah Kontak Baru
-            </a>
+            @if(auth()->user()?->hasPermission('create_master_contacts'))
+                <a href="{{ route('contacts.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-person-plus-fill me-1"></i> Tambah Kontak Baru
+                </a>
+            @endif
         </div>
     </div>
 
@@ -115,16 +117,21 @@
                                         <i class="bi bi-gear-fill me-1"></i> Aksi
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                        @if(auth()->user()?->hasPermission('edit_master_contacts'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('contacts.edit', $contact->id) }}">
                                                 <i class="bi bi-pencil-square text-primary me-2"></i> Edit Kontak
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('create_master_contacts'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('contacts.create') }}?copy_id={{ $contact->id }}">
                                                 <i class="bi bi-files text-info me-2"></i> Salin / Duplikasi
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('delete_master_contacts'))
                                         <li><hr class="dropdown-divider my-1"></li>
                                         <li>
                                             <form action="{{ route('contacts.destroy', $contact->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus kontak {{ $contact->name }}?');">
@@ -135,6 +142,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                     </ul>
                                 </div>
                             </td>

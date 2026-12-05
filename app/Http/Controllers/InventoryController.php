@@ -13,10 +13,24 @@ use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class InventoryController extends Controller
+class InventoryController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_inventory_stock', only: ['stockOverview']),
+            new Middleware('permission:view_inventory_ledger', only: ['movements']),
+            new Middleware('permission:view_inventory_adjustments', only: ['adjustmentIndex', 'adjustmentShow']),
+            new Middleware('permission:create_inventory_adjustments', only: ['adjustmentCreate', 'adjustmentStore']),
+            new Middleware('permission:view_inventory_transfers', only: ['transferIndex', 'transferShow']),
+            new Middleware('permission:create_inventory_transfers', only: ['transferCreate', 'transferStore']),
+        ];
+    }
+
     // ==========================================
     // 1. STOCK OVERVIEW
     // ==========================================

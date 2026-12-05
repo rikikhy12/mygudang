@@ -29,9 +29,11 @@
                 <span class="text-muted fs-8 fw-semibold">Kelola unit kerja kantor pusat, cabang operasional, dan kepemilikan gudang</span>
             </div>
         </div>
-        <a href="{{ route('branches.create') }}" class="btn btn-primary btn-sm fw-bold">
-            <i class="bi bi-plus-circle me-1"></i> Tambah Cabang Baru
-        </a>
+        @if(auth()->user()?->hasPermission('create_master_branches'))
+            <a href="{{ route('branches.create') }}" class="btn btn-primary btn-sm fw-bold">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Cabang Baru
+            </a>
+        @endif
     </div>
 
     <div class="card-body p-0">
@@ -117,16 +119,21 @@
                                         <i class="bi bi-gear-fill me-1"></i> Aksi
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                        @if(auth()->user()?->hasPermission('edit_master_branches'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('branches.edit', $branch->id) }}">
                                                 <i class="bi bi-pencil-square text-primary me-2"></i> Edit Cabang
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('create_master_branches'))
                                         <li>
                                             <a class="dropdown-item py-2" href="{{ route('branches.create') }}?copy_id={{ $branch->id }}">
                                                 <i class="bi bi-files text-info me-2"></i> Salin / Duplikasi
                                             </a>
                                         </li>
+                                        @endif
+                                        @if(auth()->user()?->hasPermission('delete_master_branches'))
                                         <li><hr class="dropdown-divider my-1"></li>
                                         <li>
                                             <form action="{{ route('branches.destroy', $branch->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus cabang {{ $branch->name }}? Pastikan tidak ada gudang terafiliasi.');">
@@ -137,6 +144,7 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                     </ul>
                                 </div>
                             </td>

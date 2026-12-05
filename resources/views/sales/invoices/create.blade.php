@@ -158,7 +158,8 @@
                                     <th class="text-center" style="width: 140px;">Qty (Kg / Satuan)</th>
                                     <th class="text-center" style="width: 120px;">Koli (Independen)</th>
                                     <th class="text-end" style="width: 180px;">Harga Jual / Satuan</th>
-                                    <th class="text-end pe-4" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
+                                    <th class="text-end" style="width: 140px;">Titipan (Rp/Kg)</th>
+                                    <th class="text-end pe-4" style="width: 180px;">Subtotal (Qty &times; (Harga + Titipan))</th>
                                 </tr>
                             </thead>
                             <tbody class="text-gray-700 fw-semibold">
@@ -166,7 +167,8 @@
                                 @php 
                                     $soItem = $selectedDo->salesOrder ? $selectedDo->salesOrder->items->where('item_id', $dItem->item_id)->first() : null;
                                     $sellingPrice = $soItem ? (float) $soItem->unit_price : (float) $dItem->item->selling_price;
-                                    $line = $dItem->quantity * $sellingPrice; 
+                                    $titipan = (float) ($dItem->titipan ?? ($soItem?->titipan ?? 0));
+                                    $line = $dItem->quantity * ($sellingPrice + $titipan); 
                                     $canChange = (bool) ($dItem->item?->allow_change_price ?? false);
                                 @endphp
                                 <tr>
@@ -192,6 +194,9 @@
                                     <td>
                                         <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end {{ !$canChange ? 'bg-light text-muted' : 'border-success' }}" value="{{ $sellingPrice }}" required {{ !$canChange ? 'readonly' : '' }} title="{{ $canChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master' }}">
                                     </td>
+                                    <td>
+                                        <input type="number" step="0.01" min="0" name="items[{{ $idx }}][titipan]" class="form-control form-control-solid form-control-sm titipan-calc text-end" value="{{ $titipan }}" title="Titipan per Kg (kolom terpisah dari harga)">
+                                    </td>
                                     <td class="pe-4">
                                         <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-900" readonly value="Rp {{ number_format($line, 0, ',', '.') }}">
                                     </td>
@@ -210,7 +215,8 @@
                                     <th class="text-center" style="width: 140px;">Qty (Kg / Satuan)</th>
                                     <th class="text-center" style="width: 120px;">Koli (Independen)</th>
                                     <th class="text-end" style="width: 180px;">Harga Jual / Satuan (Rp)</th>
-                                    <th class="text-end" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
+                                    <th class="text-end" style="width: 140px;">Titipan (Rp/Kg)</th>
+                                    <th class="text-end" style="width: 180px;">Subtotal (Qty &times; (Harga + Titipan))</th>
                                     <th class="text-center pe-4" style="width: 60px;">Aksi</th>
                                 </tr>
                             </thead>
@@ -233,6 +239,10 @@
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="text-muted fs-7 fw-semibold">Subtotal Penjualan:</span>
                                 <span class="text-gray-900 fw-bold fs-7" id="dispSubtotal">Rp 0</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-muted fs-7 fw-semibold">Termasuk Total Titipan:</span>
+                                <span class="text-gray-700 fw-bold fs-7" id="dispTotalTitipan">Rp 0</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="text-muted fs-7 fw-semibold">Pajak PPN (<span id="dispTaxRate">0</span>%):</span>
@@ -331,6 +341,9 @@
                 <input type="number" step="0.01" min="0" name="items[${rowCount}][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc ${!initialAllowChange ? 'bg-light text-muted' : 'border-success'}" id="price_${rowCount}" value="${price}" required oninput="recomputeInvoice()" ${!initialAllowChange ? 'readonly' : ''} title="${initialAllowChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master'}">
             </td>
             <td>
+                <input type="number" step="0.01" min="0" name="items[${rowCount}][titipan]" class="form-control form-control-solid form-control-sm text-end titipan-calc" value="0" oninput="recomputeInvoice()" title="Titipan per Kg (kolom terpisah dari harga)">
+            </td>
+            <td>
                 <input type="text" class="form-control form-control-solid form-control-sm text-end fw-bold line-total" id="total_${rowCount}" readonly value="Rp 0">
             </td>
             <td class="text-center pe-4">
@@ -403,10 +416,13 @@
 
     function recomputeInvoice() {
         let subtotal = 0;
+        let totalTitipan = 0;
         document.querySelectorAll('tbody tr').forEach(tr => {
             const q = parseFloat(tr.querySelector('.qty-calc')?.value) || 0;
             const p = parseFloat(tr.querySelector('.price-calc')?.value) || 0;
-            const line = Math.round((q * p) * 100) / 100;
+            const t = parseFloat(tr.querySelector('.titipan-calc')?.value) || 0;
+            const line = Math.round((q * (p + t)) * 100) / 100;
+            totalTitipan += Math.round((q * t) * 100) / 100;
             subtotal += line;
             const totalEl = tr.querySelector('.line-total');
             if (totalEl) totalEl.value = formatRupiah(line);
@@ -422,6 +438,9 @@
         const dispSubtotal = document.getElementById('dispSubtotal');
         if (dispSubtotal) dispSubtotal.innerText = formatRupiah(subtotal);
 
+        const dispTotalTitipan = document.getElementById('dispTotalTitipan');
+        if (dispTotalTitipan) dispTotalTitipan.innerText = formatRupiah(totalTitipan);
+
         const dispTaxRate = document.getElementById('dispTaxRate');
         if (dispTaxRate) dispTaxRate.innerText = taxRate;
 
@@ -433,7 +452,7 @@
     }
 
     document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('qty-calc') || e.target.classList.contains('price-calc') || e.target.id === 'taxRateInput') {
+        if (e.target.classList.contains('qty-calc') || e.target.classList.contains('price-calc') || e.target.classList.contains('titipan-calc') || e.target.id === 'taxRateInput') {
             recomputeInvoice();
         }
     });

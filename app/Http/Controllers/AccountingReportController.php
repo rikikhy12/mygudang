@@ -8,9 +8,26 @@ use App\Services\FinancialReportService;
 use App\Services\JournalService;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class AccountingReportController extends Controller
+class AccountingReportController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_accounting_journals', only: ['journalsIndex', 'journalShow']),
+            new Middleware('permission:create_accounting_journals', only: ['journalCreate', 'journalStore']),
+            new Middleware('permission:print_accounting_journals,view_accounting_journals', only: ['journalPrint']),
+            new Middleware('permission:view_accounting_gl', only: ['generalLedger']),
+            new Middleware('permission:view_accounting_trial_balance', only: ['trialBalance']),
+            new Middleware('permission:view_accounting_profit_loss', only: ['profitAndLoss']),
+            new Middleware('permission:view_accounting_balance_sheet', only: ['balanceSheet']),
+            new Middleware('permission:view_accounting_ar_aging', only: ['arAging']),
+            new Middleware('permission:view_accounting_ap_aging', only: ['apAging']),
+        ];
+    }
+
     // ==========================================
     // 1. JURNAL UMUM (JOURNAL ENTRIES)
     // ==========================================

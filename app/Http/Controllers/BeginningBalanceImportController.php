@@ -8,11 +8,21 @@ use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class BeginningBalanceImportController extends Controller
+class BeginningBalanceImportController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_beginning_balances,create_beginning_balances', only: ['downloadStockTemplate', 'downloadAccountTemplate']),
+            new Middleware('permission:create_beginning_balances', only: ['index', 'preview', 'store']),
+        ];
+    }
+
     /**
      * Show import form for beginning balances.
      */
@@ -40,7 +50,7 @@ class BeginningBalanceImportController extends Controller
                 'kode_gudang',
                 'jumlah_stok',
                 'harga_pokok_satuan',
-                'tanggal_saldo'
+                'tanggal_saldo',
             ]);
 
             // Sample rows
@@ -52,7 +62,7 @@ class BeginningBalanceImportController extends Controller
                 $sampleWh ? $sampleWh->code : 'GDG-01',
                 '100',
                 $sampleItem ? $sampleItem->purchase_price : '15000',
-                date('Y-01-01')
+                date('Y-01-01'),
             ]);
 
             fclose($handle);
@@ -77,7 +87,7 @@ class BeginningBalanceImportController extends Controller
                 'kode_akun',
                 'debit',
                 'kredit',
-                'tanggal_saldo'
+                'tanggal_saldo',
             ]);
 
             // Populate all active COA accounts as pre-filled template
@@ -87,7 +97,7 @@ class BeginningBalanceImportController extends Controller
                     $acc->code,
                     '0',
                     '0',
-                    date('Y-01-01')
+                    date('Y-01-01'),
                 ]);
             }
 
@@ -121,7 +131,7 @@ class BeginningBalanceImportController extends Controller
             }
 
             $headers = fgetcsv($handle, 2000, ',');
-            if (!$headers || count($headers) < 2) {
+            if (! $headers || count($headers) < 2) {
                 rewind($handle);
                 $headers = fgetcsv($handle, 2000, ';');
                 $delimiter = ';';
@@ -150,11 +160,11 @@ class BeginningBalanceImportController extends Controller
                     $status = 'valid';
                     $messages = [];
 
-                    if (!$item) {
+                    if (! $item) {
                         $status = 'error';
                         $messages[] = 'Kode barang tidak ditemukan di master.';
                     }
-                    if (!$wh) {
+                    if (! $wh) {
                         $status = 'error';
                         $messages[] = 'Kode gudang tidak ditemukan di master.';
                     }
@@ -187,7 +197,7 @@ class BeginningBalanceImportController extends Controller
                     $status = 'valid';
                     $messages = [];
 
-                    if (!$acc) {
+                    if (! $acc) {
                         $status = 'error';
                         $messages[] = 'Kode akun tidak terdaftar di COA.';
                     }
@@ -255,7 +265,7 @@ class BeginningBalanceImportController extends Controller
                     $item = Item::find($r['item_id']);
                     $wh = Warehouse::find($r['warehouse_id']);
 
-                    if (!$item || !$wh) {
+                    if (! $item || ! $wh) {
                         continue;
                     }
 
@@ -274,7 +284,7 @@ class BeginningBalanceImportController extends Controller
                         'beginning_balance',
                         null,
                         $r['cost'],
-                        'Saldo Awal Stok Gudang ' . $wh->name . ' (Import Massal)'
+                        'Saldo Awal Stok Gudang '.$wh->name.' (Import Massal)'
                     );
 
                     $accId = $item->inventory_account_id ?: ($defaultInvAcc ? $defaultInvAcc->id : null);
@@ -325,7 +335,7 @@ class BeginningBalanceImportController extends Controller
                             'account_id' => $r['account_id'],
                             'debit' => $r['debit'],
                             'credit' => $r['credit'],
-                            'memo' => 'Saldo Awal Akun ' . $r['account_code'] . ' (Import)',
+                            'memo' => 'Saldo Awal Akun '.$r['account_code'].' (Import)',
                         ];
                         $totalDebit += $r['debit'];
                         $totalCredit += $r['credit'];

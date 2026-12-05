@@ -16,6 +16,7 @@ class SalesOrderItem extends Model
         'koli',
         'delivered_quantity',
         'unit_price',
+        'titipan',
         'subtotal',
         'notes',
     ];
@@ -24,6 +25,7 @@ class SalesOrderItem extends Model
         'quantity' => 'decimal:2',
         'delivered_quantity' => 'decimal:2',
         'unit_price' => 'decimal:2',
+        'titipan' => 'decimal:2',
         'subtotal' => 'decimal:2',
     ];
 

@@ -95,6 +95,10 @@ class PurchaseInvoice extends Model
 
     public function getRemainingBalanceAttribute(): float
     {
+        if ($this->status === 'cancelled') {
+            return 0.0;
+        }
+
         return max(0, (float) ($this->grand_total - $this->paid_amount));
     }
 }

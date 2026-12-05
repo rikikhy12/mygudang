@@ -10,11 +10,27 @@ use App\Models\PurchaseInvoice;
 use App\Models\SalesInvoice;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-class FinanceController extends Controller
+class FinanceController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_finance_cash', only: ['index', 'show']),
+            new Middleware('permission:print_finance_cash,view_finance_cash', only: ['print']),
+            new Middleware('permission:create_finance_cash_in,view_finance_cash_in', only: ['createCashIn']),
+            new Middleware('permission:create_finance_cash_in', only: ['storeCashIn']),
+            new Middleware('permission:create_finance_cash_out,view_finance_cash_out', only: ['createCashOut']),
+            new Middleware('permission:create_finance_cash_out', only: ['storeCashOut']),
+            new Middleware('permission:create_finance_transfers,view_finance_transfers', only: ['createTransfer']),
+            new Middleware('permission:create_finance_transfers', only: ['storeTransfer']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $type = $request->query('type');
@@ -154,7 +170,12 @@ class FinanceController extends Controller
 
             // If paying a sales invoice
             if ($request->sales_invoice_id) {
-                $invoice = SalesInvoice::findOrFail($request->sales_invoice_id);
+                $invoice = SalesInvoice::lockForUpdate()->findOrFail($request->sales_invoice_id);
+                if ($invoice->status === 'cancelled') {
+                    throw ValidationException::withMessages([
+                        'sales_invoice_id' => 'Faktur penjualan yang sudah dibatalkan tidak dapat menerima pembayaran.',
+                    ]);
+                }
                 $newPaid = $invoice->paid_amount + $totalAmount;
                 $invoice->update([
                     'paid_amount' => $newPaid,

@@ -52,12 +52,8 @@ class User extends Authenticatable
             return true;
         }
 
-        foreach ($this->roles as $role) {
-            if ($role->permissions()->where('name', $permissionName)->exists()) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->roles()
+            ->whereHas('permissions', fn ($q) => $q->where('name', $permissionName))
+            ->exists();
     }
 }

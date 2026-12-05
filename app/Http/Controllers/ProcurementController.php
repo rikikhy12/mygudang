@@ -22,13 +22,40 @@ use App\Services\JournalService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
-class ProcurementController extends Controller
+class ProcurementController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_procurement_pr', only: ['prIndex', 'prShow']),
+            new Middleware('permission:create_procurement_pr', only: ['prCreate', 'prStore']),
+            new Middleware('permission:edit_procurement_pr,approve_procurement', only: ['prApprove', 'prReject']),
+            new Middleware('permission:view_procurement_po', only: ['poIndex', 'poShow']),
+            new Middleware('permission:create_procurement_po', only: ['poCreate', 'poStore', 'poDuplicate']),
+            new Middleware('permission:delete_procurement_po', only: ['poDestroy']),
+            new Middleware('permission:print_procurement_po,view_procurement_po', only: ['poPrint']),
+            new Middleware('permission:view_procurement_grn', only: ['grnIndex', 'grnShow']),
+            new Middleware('permission:create_procurement_grn', only: ['grnCreate', 'grnStore']),
+            new Middleware('permission:print_procurement_grn,view_procurement_grn', only: ['grnPrint']),
+            new Middleware('permission:view_procurement_invoices', only: ['invoiceIndex', 'invoiceShow']),
+            new Middleware('permission:create_procurement_invoices', only: ['invoiceCreate', 'invoiceStore']),
+            new Middleware('permission:edit_procurement_invoices', only: ['invoiceEdit', 'invoiceUpdate', 'invoiceConfirm']),
+            new Middleware('permission:edit_procurement_invoices,delete_procurement_invoices', only: ['invoiceCancel']),
+            new Middleware('permission:delete_procurement_invoices', only: ['invoiceDestroy']),
+            new Middleware('permission:print_procurement_invoices,view_procurement_invoices', only: ['invoicePrint']),
+            new Middleware('permission:view_procurement_returns', only: ['returnIndex', 'returnShow']),
+            new Middleware('permission:create_procurement_returns', only: ['returnCreate', 'returnStore']),
+            new Middleware('permission:print_procurement_returns,view_procurement_returns', only: ['returnPrint']),
+        ];
+    }
+
     // ==========================================
     // 1. PURCHASE REQUISITIONS (PR)
     // ==========================================
@@ -809,6 +836,59 @@ class ProcurementController extends Controller
         });
 
         return redirect()->route('procurement.invoices.show', $invoice->id)->with('success', 'Faktur pembelian berhasil diperbarui.');
+    }
+
+    /**
+     * Cancel (void) a purchase invoice: keeps the document for audit, reverses direct purchase stock
+     * if confirmed without GRN, and posts a reversing journal so double-entry GL stays balanced.
+     */
+    public function invoiceCancel(
+        PurchaseInvoice $invoice,
+        InventoryService $inventoryService,
+        JournalService $journalService
+    ): RedirectResponse {
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', 'Faktur pembelian sudah dibatalkan sebelumnya.');
+        }
+
+        if ($invoice->status === 'paid' || (float) $invoice->paid_amount > 0) {
+            return back()->with('error', 'Faktur pembelian yang sudah memiliki pembayaran tidak dapat dibatalkan.');
+        }
+
+        if (PurchaseReturn::where('purchase_invoice_id', $invoice->id)->exists()) {
+            return back()->with('error', 'Faktur pembelian sudah memiliki retur sehingga tidak dapat dibatalkan.');
+        }
+
+        DB::transaction(function () use ($invoice, $inventoryService, $journalService): void {
+            $lockedInvoice = PurchaseInvoice::with('journal')->lockForUpdate()->findOrFail($invoice->id);
+            if ($lockedInvoice->status === 'cancelled') {
+                return;
+            }
+
+            $cancelDate = date('Y-m-d');
+
+            if ($lockedInvoice->isConfirmed()) {
+                if (empty($lockedInvoice->goods_receipt_id)) {
+                    $this->reconcileDirectPurchaseStock($lockedInvoice, $inventoryService, $cancelDate);
+                }
+
+                if ($lockedInvoice->journal) {
+                    $journalService->reverseJournal(
+                        $lockedInvoice->journal,
+                        'PURCHASE_INVOICE_CANCEL',
+                        'Pembatalan Faktur Pembelian '.$lockedInvoice->invoice_number,
+                        $cancelDate,
+                        auth()->id()
+                    );
+                }
+            }
+
+            $lockedInvoice->update(['status' => 'cancelled']);
+        });
+
+        return redirect()
+            ->route('procurement.invoices.show', $invoice->id)
+            ->with('success', 'Faktur pembelian '.$invoice->invoice_number.' berhasil dibatalkan. Stok dan jurnal pembalik telah dicatat.');
     }
 
     public function invoiceDestroy(PurchaseInvoice $invoice, InventoryService $inventoryService): RedirectResponse

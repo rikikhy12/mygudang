@@ -4,10 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\ChartOfAccount;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class ChartOfAccountController extends Controller
+class ChartOfAccountController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_coa', only: ['index']),
+            new Middleware('permission:create_master_coa', only: ['create', 'store', 'quickStore']),
+            new Middleware('permission:edit_master_coa', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_coa', only: ['destroy']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $type = $request->query('type');

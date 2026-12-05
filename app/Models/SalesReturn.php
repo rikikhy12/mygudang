@@ -17,6 +17,7 @@ class SalesReturn extends Model
         'branch_id',
         'return_date',
         'subtotal',
+        'total_titipan',
         'tax_amount',
         'grand_total',
         'refund_method',
@@ -30,6 +31,7 @@ class SalesReturn extends Model
     protected $casts = [
         'return_date' => 'date',
         'subtotal' => 'decimal:2',
+        'total_titipan' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'grand_total' => 'decimal:2',
     ];

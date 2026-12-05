@@ -16,9 +16,11 @@
             </div>
         </div>
         <div class="card-toolbar">
-            <a href="{{ route('procurement.invoices.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-plus-circle me-1"></i> Catat Tagihan Baru
-            </a>
+            @if(auth()->user()?->hasPermission('create_procurement_invoices'))
+                <a href="{{ route('procurement.invoices.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Catat Tagihan Baru
+                </a>
+            @endif
         </div>
     </div>
 
@@ -84,7 +86,7 @@
                                             <i class="bi bi-eye text-info me-2"></i> Lihat Detail Faktur
                                         </a>
                                     </li>
-                                    @if($inv->status === 'draft')
+                                    @if($inv->status === 'draft' && auth()->user()?->hasPermission('edit_procurement_invoices'))
                                     <li>
                                         <form method="POST" action="{{ route('procurement.invoices.confirm', $inv->id) }}">
                                             @csrf
@@ -94,18 +96,29 @@
                                         </form>
                                     </li>
                                     @endif
-                                    @if(!in_array($inv->status, ['paid', 'cancelled'], true))
+                                    @if(!in_array($inv->status, ['paid', 'cancelled'], true) && auth()->user()?->hasPermission('edit_procurement_invoices'))
                                     <li>
                                         <a class="dropdown-item py-2 text-primary" href="{{ route('procurement.invoices.edit', $inv->id) }}">
                                             <i class="bi bi-pencil-square text-primary me-2"></i> Edit Faktur Tagihan
                                         </a>
                                     </li>
                                     @endif
-                                    @if($inv->isConfirmed() && $inv->remaining_balance > 0)
+                                    @if($inv->isConfirmed() && $inv->remaining_balance > 0 && auth()->user()?->hasPermission('create_finance_cash_out'))
                                     <li>
                                         <a class="dropdown-item py-2 text-danger" href="{{ route('finance.cash-out.create', ['purchase_invoice_id' => $inv->id]) }}">
                                             <i class="bi bi-cash-stack text-danger me-2"></i> Bayar Kas Keluar
                                         </a>
+                                    </li>
+                                    @endif
+                                    @if(! in_array($inv->status, ['paid', 'cancelled'], true) && (float) $inv->paid_amount <= 0 && (auth()->user()?->hasPermission('edit_procurement_invoices') || auth()->user()?->hasPermission('delete_procurement_invoices')))
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <form method="POST" action="{{ route('procurement.invoices.cancel', $inv->id) }}" onsubmit="return confirm('Yakin ingin membatalkan faktur pembelian {{ $inv->invoice_number }}? Stok langsung dan jurnal pembalik akan diproses otomatis.');">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item py-2 text-danger">
+                                                <i class="bi bi-x-circle text-danger me-2"></i> Batalkan Faktur
+                                            </button>
+                                        </form>
                                     </li>
                                     @endif
                                 </ul>

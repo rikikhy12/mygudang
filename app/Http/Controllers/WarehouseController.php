@@ -2,12 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class WarehouseController extends Controller
+class WarehouseController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_warehouses', only: ['index']),
+            new Middleware('permission:create_master_warehouses', only: ['create', 'store']),
+            new Middleware('permission:edit_master_warehouses', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_warehouses', only: ['destroy']),
+        ];
+    }
+
     public function index()
     {
         $warehouses = Warehouse::with(['branch'])->withCount('stockLedgers')->get();
@@ -17,14 +30,14 @@ class WarehouseController extends Controller
 
     public function create()
     {
-        $branches = \App\Models\Branch::where('is_active', true)->orderByDesc('is_main')->orderBy('name')->get();
+        $branches = Branch::where('is_active', true)->orderByDesc('is_main')->orderBy('name')->get();
 
         return view('warehouses.create', compact('branches'));
     }
 
     public function edit(Warehouse $warehouse)
     {
-        $branches = \App\Models\Branch::where('is_active', true)->orderByDesc('is_main')->orderBy('name')->get();
+        $branches = Branch::where('is_active', true)->orderByDesc('is_main')->orderBy('name')->get();
 
         return view('warehouses.edit', compact('warehouse', 'branches'));
     }

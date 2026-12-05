@@ -14,10 +14,20 @@ use App\Services\InventoryService;
 use App\Services\JournalService;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class BeginningBalanceController extends Controller
+class BeginningBalanceController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_beginning_balances', only: ['index']),
+            new Middleware('permission:create_beginning_balances,edit_beginning_balances', only: ['storeInventory', 'storeAr', 'storeAp', 'storeCoa']),
+        ];
+    }
+
     /**
      * Display Beginning Balances Center with 4 tabs:
      * 1. Neraca Saldo Awal Akun (COA)

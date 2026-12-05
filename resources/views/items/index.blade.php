@@ -163,9 +163,12 @@
                                     @endif
                                     @if(auth()->user()?->hasRole('admin') || auth()->user()?->hasPermission('create_master_items'))
                                         <li>
-                                            <a class="dropdown-item py-2" href="{{ route('items.duplicate', $item->id) }}">
-                                                <i class="bi bi-files text-primary me-2"></i> Salin / Duplikasi
-                                            </a>
+                                            <form action="{{ route('items.duplicate', $item->id) }}" method="POST">
+                                                @csrf
+                                                <button type="submit" class="dropdown-item py-2">
+                                                    <i class="bi bi-files text-primary me-2"></i> Salin / Duplikasi
+                                                </button>
+                                            </form>
                                         </li>
                                     @endif
                                     <li>

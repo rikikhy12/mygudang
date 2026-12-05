@@ -8,10 +8,24 @@ use App\Models\FixedAsset;
 use App\Models\FixedAssetCategory;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class FixedAssetController extends Controller
+class FixedAssetController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_fixed_assets', only: ['index', 'show']),
+            new Middleware('permission:create_fixed_assets', only: ['create', 'store']),
+            new Middleware('permission:edit_fixed_assets', only: ['edit', 'update']),
+            new Middleware('permission:delete_fixed_assets', only: ['destroy']),
+            new Middleware('permission:view_assets_depreciation', only: ['depreciationForm']),
+            new Middleware('permission:create_assets_depreciation', only: ['processDepreciation']),
+        ];
+    }
+
     public function index()
     {
         $assets = FixedAsset::with(['category', 'journal'])->latest()->get();

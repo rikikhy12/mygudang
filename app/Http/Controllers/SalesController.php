@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Contact;
+use App\Models\ContactDeposit;
 use App\Models\DeliveryOrder;
 use App\Models\DeliveryOrderItem;
 use App\Models\Item;
@@ -20,11 +21,35 @@ use App\Models\Warehouse;
 use App\Services\InventoryService;
 use App\Services\JournalService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-class SalesController extends Controller
+class SalesController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_sales_so', only: ['soIndex', 'soShow']),
+            new Middleware('permission:create_sales_so', only: ['soCreate', 'soStore', 'soDuplicate']),
+            new Middleware('permission:delete_sales_so', only: ['soDestroy']),
+            new Middleware('permission:print_sales_so,view_sales_so', only: ['soPrint']),
+            new Middleware('permission:view_sales_do', only: ['doIndex', 'doShow']),
+            new Middleware('permission:create_sales_do', only: ['doCreate', 'doStore']),
+            new Middleware('permission:print_sales_do,view_sales_do', only: ['doPrint']),
+            new Middleware('permission:view_sales_invoices', only: ['invoiceIndex', 'invoiceShow']),
+            new Middleware('permission:create_sales_invoices', only: ['invoiceCreate', 'invoiceStore']),
+            new Middleware('permission:edit_sales_invoices', only: ['invoiceEdit', 'invoiceUpdate']),
+            new Middleware('permission:edit_sales_invoices,delete_sales_invoices', only: ['invoiceCancel']),
+            new Middleware('permission:delete_sales_invoices', only: ['invoiceDestroy']),
+            new Middleware('permission:print_sales_invoices,view_sales_invoices', only: ['invoicePrint']),
+            new Middleware('permission:view_sales_returns', only: ['returnIndex', 'returnShow']),
+            new Middleware('permission:create_sales_returns', only: ['returnCreate', 'returnStore']),
+            new Middleware('permission:print_sales_returns,view_sales_returns', only: ['returnPrint']),
+        ];
+    }
+
     /**
      * Normalize optional `kg` alias to `quantity` on line items before validation.
      */
@@ -51,6 +76,41 @@ class SalesController extends Controller
      *
      * @return array<int, mixed>
      */
+    /**
+     * Titipan (per kg surcharge) for a line, stored separately from unit_price.
+     *
+     * @param  array<string, mixed>  $itemData
+     */
+    private function titipanValue(array $itemData): float
+    {
+        $value = $itemData['titipan'] ?? null;
+
+        return ($value === null || $value === '') ? 0.0 : max(0.0, round((float) $value, 2));
+    }
+
+    /**
+     * Line total = kg quantity x (unit_price + titipan). Koli never multiplies price.
+     *
+     * @param  array<string, mixed>  $itemData
+     */
+    private function lineTotal(array $itemData): float
+    {
+        return round((float) $itemData['quantity'] * ((float) $itemData['unit_price'] + $this->titipanValue($itemData)), 2);
+    }
+
+    /**
+     * @param  array<int|string, array<string, mixed>>  $items
+     */
+    private function totalTitipan(array $items): float
+    {
+        $total = 0.0;
+        foreach ($items as $itemData) {
+            $total += round((float) $itemData['quantity'] * $this->titipanValue($itemData), 2);
+        }
+
+        return round($total, 2);
+    }
+
     private function koliValidationRules(): array
     {
         return [
@@ -93,6 +153,10 @@ class SalesController extends Controller
                 'DIRECT_SALES_INVOICE_REVERSAL',
                 'DIRECT_SALES_INVOICE_BUNDLE',
                 'DIRECT_SALES_INVOICE_BUNDLE_REVERSAL',
+                'POS_SALE',
+                'POS_SALE_REVERSAL',
+                'POS_BUNDLE_SALE',
+                'POS_BUNDLE_SALE_REVERSAL',
             ])
             ->orderBy('id')
             ->get();
@@ -193,6 +257,7 @@ class SalesController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $customer = Contact::find($request->customer_id);
@@ -219,7 +284,7 @@ class SalesController extends Controller
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {
-                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+                $subtotal += $this->lineTotal($itemData);
             }
             $subtotal = round($subtotal, 2);
 
@@ -240,6 +305,7 @@ class SalesController extends Controller
                 'expected_delivery_date' => $request->expected_delivery_date,
                 'status' => 'approved',
                 'subtotal' => $subtotal,
+                'total_titipan' => $this->totalTitipan($request->items),
                 'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'discount_amount' => $discount,
@@ -253,7 +319,8 @@ class SalesController extends Controller
             foreach ($request->items as $itemData) {
                 $qty = (float) $itemData['quantity'];
                 $unitPrice = (float) $itemData['unit_price'];
-                $lineTotal = round($qty * $unitPrice, 2);
+                $titipan = $this->titipanValue($itemData);
+                $lineTotal = round($qty * ($unitPrice + $titipan), 2);
 
                 SalesOrderItem::create([
                     'sales_order_id' => $so->id,
@@ -262,6 +329,7 @@ class SalesController extends Controller
                     'koli' => isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null,
                     'delivered_quantity' => 0,
                     'unit_price' => $unitPrice,
+                    'titipan' => $titipan,
                     'subtotal' => $lineTotal,
                     'notes' => $itemData['notes'] ?? null,
                 ]);
@@ -300,6 +368,7 @@ class SalesController extends Controller
                 'koli' => $item->koli,
                 'delivered_quantity' => 0,
                 'unit_price' => $item->unit_price,
+                'titipan' => $item->titipan ?? 0,
                 'subtotal' => $item->subtotal,
                 'notes' => $item->notes,
             ]);
@@ -359,6 +428,7 @@ class SalesController extends Controller
             'items.*.item_id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.koli' => $this->koliValidationRules(),
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $so = SalesOrder::with('customer')->findOrFail($request->sales_order_id);
@@ -402,6 +472,9 @@ class SalesController extends Controller
                     'quantity' => $deliveredQty,
                     'koli' => $koliVal,
                     'unit_cost' => $unitCost,
+                    'titipan' => (array_key_exists('titipan', $itemData) && $itemData['titipan'] !== null && $itemData['titipan'] !== '')
+                        ? $this->titipanValue($itemData)
+                        : (float) ($soItem?->titipan ?? 0),
                     'total_cost' => $totalCost,
                 ]);
 
@@ -517,7 +590,7 @@ class SalesController extends Controller
             ->with(['unit', 'category', 'unitConversions.unit'])
             ->get();
         $openDeliveries = DeliveryOrder::with(['salesOrder.items', 'customer', 'items.item'])
-            ->whereDoesntHave('invoices')
+            ->whereDoesntHave('invoices', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->where('status', 'posted')
             ->get();
 
@@ -548,6 +621,7 @@ class SalesController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $customer = Contact::find($request->customer_id);
@@ -577,7 +651,7 @@ class SalesController extends Controller
             $cogsBreakdown = []; // [cogs_key => ['cogs_account_id' => ..., 'inventory_account_id' => ..., 'amount' => ...]]
 
             foreach ($request->items as $itemData) {
-                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+                $subtotal += $this->lineTotal($itemData);
             }
             $subtotal = round($subtotal, 2);
 
@@ -601,6 +675,7 @@ class SalesController extends Controller
                 'invoice_date' => $request->invoice_date,
                 'due_date' => $request->due_date,
                 'subtotal' => $subtotal,
+                'total_titipan' => $this->totalTitipan($request->items),
                 'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
@@ -620,7 +695,8 @@ class SalesController extends Controller
                 $item = Item::with(['category', 'boms.items.item'])->findOrFail($itemData['item_id']);
                 $qty = (float) $itemData['quantity'];
                 $price = (float) $itemData['unit_price'];
-                $lineTotal = round($qty * $price, 2);
+                $titipan = $this->titipanValue($itemData);
+                $lineTotal = round($qty * ($price + $titipan), 2);
 
                 SalesInvoiceItem::create([
                     'sales_invoice_id' => $invoice->id,
@@ -628,6 +704,7 @@ class SalesController extends Controller
                     'quantity' => $qty,
                     'koli' => isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null,
                     'unit_price' => $price,
+                    'titipan' => $titipan,
                     'subtotal' => $lineTotal,
                 ]);
 
@@ -800,6 +877,7 @@ class SalesController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $customer = Contact::find($request->customer_id);
@@ -823,7 +901,7 @@ class SalesController extends Controller
 
         $subtotalCheck = 0.0;
         foreach ($request->items as $itemData) {
-            $subtotalCheck += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+            $subtotalCheck += $this->lineTotal($itemData);
         }
         $subtotalCheck = round($subtotalCheck, 2);
         $taxRateCheck = (float) ($request->tax_rate ?? 0);
@@ -856,7 +934,7 @@ class SalesController extends Controller
             $invoice->items()->delete();
 
             foreach ($request->items as $itemData) {
-                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+                $subtotal += $this->lineTotal($itemData);
             }
             $subtotal = round($subtotal, 2);
 
@@ -871,6 +949,7 @@ class SalesController extends Controller
                 'invoice_date' => $request->invoice_date,
                 'due_date' => $request->due_date,
                 'subtotal' => $subtotal,
+                'total_titipan' => $this->totalTitipan($request->items),
                 'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
@@ -886,7 +965,8 @@ class SalesController extends Controller
                 $item = Item::with(['category', 'boms.items.item'])->findOrFail($itemData['item_id']);
                 $qty = (float) $itemData['quantity'];
                 $price = (float) $itemData['unit_price'];
-                $lineTotal = round($qty * $price, 2);
+                $titipan = $this->titipanValue($itemData);
+                $lineTotal = round($qty * ($price + $titipan), 2);
                 $koliVal = isset($itemData['koli']) && $itemData['koli'] !== '' ? (string) $itemData['koli'] : null;
 
                 SalesInvoiceItem::create([
@@ -895,6 +975,7 @@ class SalesController extends Controller
                     'quantity' => $qty,
                     'koli' => $koliVal,
                     'unit_price' => $price,
+                    'titipan' => $titipan,
                     'subtotal' => $lineTotal,
                 ]);
 
@@ -1055,6 +1136,73 @@ class SalesController extends Controller
         return redirect()->route('sales.invoices.show', $invoice->id)->with('success', 'Faktur Penjualan berhasil diperbarui dan jurnal disesuaikan.');
     }
 
+    /**
+     * Cancel (void) a sales invoice: keeps the document for audit, returns stock for direct/POS sales,
+     * posts a reversing journal and restores any customer deposit used. DO-based stock stays delivered.
+     */
+    public function invoiceCancel(SalesInvoice $invoice, InventoryService $inventoryService, JournalService $journalService)
+    {
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', 'Faktur sudah dibatalkan sebelumnya.');
+        }
+
+        $isPos = $invoice->pos_shift_id !== null;
+        if (! $isPos && (float) $invoice->paid_amount > 0) {
+            return back()->with('error', 'Faktur sudah memiliki pembayaran. Batalkan/hapus pembayarannya terlebih dahulu sebelum membatalkan faktur.');
+        }
+
+        if (SalesReturn::where('sales_invoice_id', $invoice->id)->exists()) {
+            return back()->with('error', 'Faktur sudah memiliki retur penjualan sehingga tidak dapat dibatalkan.');
+        }
+
+        DB::transaction(function () use ($invoice, $inventoryService, $journalService) {
+            $locked = SalesInvoice::with('journal')->lockForUpdate()->findOrFail($invoice->id);
+            if ($locked->status === 'cancelled') {
+                return;
+            }
+
+            $cancelDate = date('Y-m-d');
+
+            if ($locked->delivery_order_id === null) {
+                $this->reverseDirectInvoiceStockMovements($locked, $inventoryService, $cancelDate);
+            }
+
+            if ($locked->journal) {
+                $journalService->reverseJournal(
+                    $locked->journal,
+                    'SALES_INVOICE_CANCEL',
+                    'Pembatalan Faktur '.$locked->invoice_number,
+                    $cancelDate,
+                    auth()->id()
+                );
+            }
+
+            $depositUsed = ContactDeposit::where('reference_id', $locked->id)
+                ->where('reference_type', 'POS_INVOICE')
+                ->where('transaction_type', 'out')
+                ->get();
+            foreach ($depositUsed as $deposit) {
+                ContactDeposit::create([
+                    'contact_id' => $deposit->contact_id,
+                    'type' => $deposit->type,
+                    'amount' => $deposit->amount,
+                    'transaction_type' => 'in',
+                    'reference_type' => 'POS_INVOICE_CANCEL',
+                    'reference_id' => $locked->id,
+                    'reference_no' => $locked->invoice_number,
+                    'notes' => 'Pengembalian deposit karena pembatalan '.$locked->invoice_number,
+                ]);
+            }
+
+            $locked->update(['status' => 'cancelled']);
+            if ($locked->posShift) {
+                $locked->posShift->recalculateTotals();
+            }
+        });
+
+        return redirect()->route('sales.invoices.show', $invoice->id)->with('success', 'Faktur '.$invoice->invoice_number.' berhasil dibatalkan. Stok dan jurnal pembalik telah dicatat.');
+    }
+
     public function invoiceDestroy(SalesInvoice $invoice, InventoryService $inventoryService)
     {
         if ($invoice->status === 'paid' || $invoice->paid_amount > 0) {
@@ -1137,7 +1285,7 @@ class SalesController extends Controller
         $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $items = Item::where('is_active', true)->with('unit')->orderBy('name')->get();
-        $invoices = SalesInvoice::with(['customer', 'items.item.unit'])->latest()->get();
+        $invoices = SalesInvoice::with(['customer', 'items.item.unit'])->where('status', '!=', 'cancelled')->latest()->get();
         $cashAccounts = ChartOfAccount::where('is_cash_or_bank', true)->where('is_active', true)->get();
 
         $selectedInvoiceId = $request->query('sales_invoice_id');
@@ -1163,14 +1311,25 @@ class SalesController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'items.*.koli' => $this->koliValidationRules(),
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $return = DB::transaction(function () use ($request, $inventoryService, $journalService) {
+            $linkedInvoice = null;
+            if ($request->refund_method === 'potong_piutang' && $request->filled('sales_invoice_id')) {
+                $linkedInvoice = SalesInvoice::lockForUpdate()->findOrFail($request->sales_invoice_id);
+                if ($linkedInvoice->status === 'cancelled') {
+                    throw ValidationException::withMessages([
+                        'sales_invoice_id' => 'Faktur penjualan yang sudah dibatalkan tidak dapat digunakan untuk retur potong piutang.',
+                    ]);
+                }
+            }
+
             $returnNo = 'SRET-'.date('Ymd').'-'.str_pad(SalesReturn::count() + 1, 4, '0', STR_PAD_LEFT);
 
             $subtotal = 0.0;
             foreach ($request->items as $itemData) {
-                $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+                $subtotal += $this->lineTotal($itemData);
             }
             $subtotal = round($subtotal, 2);
 
@@ -1186,6 +1345,7 @@ class SalesController extends Controller
                 'branch_id' => $request->branch_id,
                 'return_date' => $request->return_date,
                 'subtotal' => $subtotal,
+                'total_titipan' => $this->totalTitipan($request->items),
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
                 'refund_method' => $request->refund_method,
@@ -1201,7 +1361,8 @@ class SalesController extends Controller
                 $item = Item::findOrFail($itemData['item_id']);
                 $qty = (float) $itemData['quantity'];
                 $price = (float) $itemData['unit_price'];
-                $lineTotal = round($qty * $price, 2);
+                $titipan = $this->titipanValue($itemData);
+                $lineTotal = round($qty * ($price + $titipan), 2);
                 $cost = (float) $item->purchase_price;
 
                 SalesReturnItem::create([
@@ -1211,6 +1372,7 @@ class SalesController extends Controller
                     'quantity' => $qty,
                     'koli' => $itemData['koli'] ?? null,
                     'unit_price' => $price,
+                    'titipan' => $titipan,
                     'total_price' => $lineTotal,
                     'reason' => $itemData['reason'] ?? null,
                 ]);
@@ -1310,15 +1472,12 @@ class SalesController extends Controller
             $salesReturn->update(['journal_id' => $journal->id]);
 
             // Adjust invoice remaining balance if linked
-            if ($request->sales_invoice_id && $request->refund_method === 'potong_piutang') {
-                $inv = SalesInvoice::find($request->sales_invoice_id);
-                if ($inv) {
-                    $newPaid = $inv->paid_amount + $grandTotal;
-                    $inv->update([
-                        'paid_amount' => $newPaid,
-                        'status' => $newPaid >= $inv->grand_total ? 'paid' : 'partial',
-                    ]);
-                }
+            if ($linkedInvoice) {
+                $newPaid = $linkedInvoice->paid_amount + $grandTotal;
+                $linkedInvoice->update([
+                    'paid_amount' => $newPaid,
+                    'status' => $newPaid >= $linkedInvoice->grand_total ? 'paid' : 'partial',
+                ]);
             }
 
             return $salesReturn;

@@ -5,11 +5,23 @@ namespace App\Http\Controllers;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
-class UserController extends Controller
+class UserController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_system_users', only: ['index']),
+            new Middleware('permission:create_system_users', only: ['create', 'store']),
+            new Middleware('permission:edit_system_users', only: ['edit', 'update']),
+            new Middleware('permission:delete_system_users', only: ['destroy']),
+        ];
+    }
+
     public function index()
     {
         $users = User::with('roles')->latest()->paginate(15);

@@ -22,11 +22,22 @@ use App\Models\StockTransfer;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class MaintenanceController extends Controller
+class MaintenanceController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_system_maintenance', only: ['index']),
+            new Middleware('permission:view_system_maintenance,print_system_maintenance,create_system_maintenance', only: ['backup']),
+            new Middleware('permission:create_system_maintenance,edit_system_maintenance,delete_system_maintenance', only: ['importSql', 'resetTransactions']),
+        ];
+    }
+
     /**
      * Display the System Maintenance & Backup / Reset Dashboard.
      */
@@ -327,7 +338,7 @@ class MaintenanceController extends Controller
                 if (empty($trimmed) || str_starts_with($trimmed, '--') || str_starts_with($trimmed, '#') || str_starts_with($trimmed, '/*')) {
                     continue;
                 }
-                $cleanSql .= $line . "\n";
+                $cleanSql .= $line."\n";
             }
 
             // Execute raw statement or split by semicolon
@@ -336,7 +347,7 @@ class MaintenanceController extends Controller
 
             foreach ($statements as $stmt) {
                 if (! empty($stmt)) {
-                    DB::unprepared($stmt . ';');
+                    DB::unprepared($stmt.';');
                     $executedCount++;
                 }
             }
@@ -362,7 +373,7 @@ class MaintenanceController extends Controller
                 DB::statement('SET FOREIGN_KEY_CHECKS=1;');
             }
 
-            return back()->with('error', 'Gagal mengimport file SQL: ' . $e->getMessage());
+            return back()->with('error', 'Gagal mengimport file SQL: '.$e->getMessage());
         }
     }
 

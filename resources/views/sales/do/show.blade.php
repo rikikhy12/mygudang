@@ -12,7 +12,7 @@
     </div>
 
     <div class="d-flex gap-2">
-        @if($do->invoices->count() == 0)
+        @if($do->invoices->where('status', '!=', 'cancelled')->count() == 0)
             <a href="{{ route('sales.invoices.create', ['do_id' => $do->id]) }}" class="btn btn-sm btn-primary">
                 <i class="bi bi-receipt-cutoff me-1"></i> Buat Faktur Penjualan (AR)
             </a>

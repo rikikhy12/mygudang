@@ -18,6 +18,7 @@ class SalesOrder extends Model
         'expected_delivery_date',
         'status', // draft, approved, processing, completed, cancelled
         'subtotal',
+        'total_titipan',
         'tax_rate',
         'tax_amount',
         'discount_amount',
@@ -32,6 +33,7 @@ class SalesOrder extends Model
         'order_date' => 'date',
         'expected_delivery_date' => 'date',
         'subtotal' => 'decimal:2',
+        'total_titipan' => 'decimal:2',
         'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',

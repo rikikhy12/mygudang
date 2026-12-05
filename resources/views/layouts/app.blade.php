@@ -495,7 +495,7 @@
 
             <!-- User Menu & Quick Shortcuts -->
             <div class="d-flex align-items-center gap-2 ms-md-auto">
-                @if(auth()->user()->hasRole('admin'))
+                @if(auth()->user()->hasPermission('view_system_maintenance'))
                 <a href="{{ route('maintenance.backup', ['format' => 'sql']) }}" class="btn btn-sm btn-light-success fw-bold px-3 py-2 d-none d-lg-flex align-items-center" title="Unduh Cadangan Database (.sql)">
                     <i class="bi bi-cloud-arrow-down-fill me-1"></i> Backup
                 </a>

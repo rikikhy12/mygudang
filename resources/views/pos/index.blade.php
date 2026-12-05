@@ -989,6 +989,7 @@
                 price: price,
                 qty: 1,
                 koli: 0,
+                titipan: 0,
                 stock: stock,
                 unit: unit,
                 isService: isService,
@@ -1022,7 +1023,7 @@
             item.price = newPrice;
             const row = document.getElementById(`cart_row_${id}`);
             if (row) {
-                const lineTotal = item.qty * item.price;
+                const lineTotal = Math.round((item.qty * (item.price + (item.titipan || 0))) * 100) / 100;
                 const lineTotalEl = row.querySelector('.line-total-cell');
                 if (lineTotalEl) lineTotalEl.innerText = formatRupiah(lineTotal);
             }
@@ -1078,6 +1079,20 @@
         }
     }
 
+    function updateCartTitipan(id, val) {
+        const item = cart.find(i => i.id === id);
+        if (item) {
+            item.titipan = Math.max(0, Math.round((parseFloat(val) || 0) * 100) / 100);
+            const row = document.getElementById(`cart_row_${id}`);
+            if (row) {
+                const lineTotal = Math.round((item.qty * (item.price + item.titipan)) * 100) / 100;
+                const lineTotalEl = row.querySelector('.line-total-cell');
+                if (lineTotalEl) lineTotalEl.innerText = formatRupiah(lineTotal);
+            }
+            calculateCartTotals();
+        }
+    }
+
     function removeFromCart(id) {
         cart = cart.filter(i => i.id !== id);
         renderCart();
@@ -1111,7 +1126,7 @@
 
         let html = '';
         cart.forEach(item => {
-            const lineTotal = Math.round((item.qty * item.price) * 100) / 100;
+            const lineTotal = Math.round((item.qty * (item.price + (item.titipan || 0))) * 100) / 100;
             html += `
                 <tr class="align-top border-bottom border-gray-200" id="cart_row_${item.id}">
                     <td class="ps-1 py-2">
@@ -1128,6 +1143,10 @@
                         <div class="d-flex align-items-center gap-1 mt-1">
                             <span class="fs-9 fw-bold text-primary">Koli:</span>
                             <input type="number" min="0" step="0.01" class="form-control form-control-sm text-center py-0 px-1 border-primary" style="width: 56px; height: 22px; font-size: 11px;" value="${item.koli !== null && item.koli !== undefined ? item.koli : ''}" placeholder="0" oninput="updateCartKoli(${item.id}, this.value)" title="Jumlah Box / Koli (Independen, tidak mengalikan harga)">
+                        </div>
+                        <div class="d-flex align-items-center gap-1 mt-1">
+                            <span class="fs-9 fw-bold text-warning">Titip:</span>
+                            <input type="number" min="0" step="0.01" class="form-control form-control-sm text-end py-0 px-1 border-warning" style="width: 70px; height: 22px; font-size: 11px;" value="${item.titipan || 0}" oninput="updateCartTitipan(${item.id}, this.value)" title="Titipan per Kg (kolom terpisah, ditambahkan ke harga)">
                         </div>
                     </td>
                     <td class="text-center py-2">
@@ -1184,7 +1203,7 @@
     function calculateCartTotals() {
         let subtotal = 0;
         cart.forEach(item => {
-            subtotal += Math.round((item.qty * item.price) * 100) / 100;
+            subtotal += Math.round((item.qty * (item.price + (item.titipan || 0))) * 100) / 100;
         });
         subtotal = Math.round(subtotal * 100) / 100;
 
@@ -1590,7 +1609,8 @@
                 item_id: i.id,
                 quantity: i.qty,
                 koli: i.koli !== null && i.koli !== '' ? i.koli : null,
-                unit_price: i.price
+                unit_price: i.price,
+                titipan: i.titipan || 0
             })),
             _token: '{{ csrf_token() }}'
         };

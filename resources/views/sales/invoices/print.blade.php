@@ -11,6 +11,8 @@
         <span class="doc-status-badge badge-success">Lunas (PAID)</span>
     @elseif($invoice->status === 'partial')
         <span class="doc-status-badge badge-warning">Sebagian (PARTIAL)</span>
+    @elseif($invoice->status === 'cancelled')
+        <span class="doc-status-badge" style="background: #e2e8f0; color: #1e293b;">Dibatalkan (CANCELLED)</span>
     @else
         <span class="doc-status-badge badge-danger">Belum Bayar (UNPAID)</span>
     @endif
@@ -63,6 +65,7 @@
                 <th class="text-center" style="width: 70px;">Qty</th>
                 <th class="text-center" style="width: 70px;">Koli</th>
                 <th class="text-right" style="width: 130px;">Harga Satuan</th>
+                <th class="text-right" style="width: 100px;">Titipan/Kg</th>
                 <th class="text-right" style="width: 140px;">Total (Rp)</th>
             </tr>
         </thead>
@@ -78,6 +81,7 @@
                 <td class="text-center font-bold">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
                 <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                <td class="text-right">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                 <td class="text-right" style="font-weight: 700;">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
             </tr>
             @endforeach

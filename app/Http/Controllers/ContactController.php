@@ -4,10 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class ContactController extends Controller
+class ContactController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_contacts', only: ['index']),
+            new Middleware('permission:create_master_contacts', only: ['create', 'store', 'quickStore']),
+            new Middleware('permission:edit_master_contacts', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_contacts', only: ['destroy']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $type = $request->query('type');

@@ -11,20 +11,30 @@
         </a>
     </div>
 
-    <div class="d-flex gap-2">
-        @if($invoice->status !== 'paid')
+    <div class="d-flex gap-2 flex-wrap">
+        @if(! in_array($invoice->status, ['paid', 'cancelled'], true) && auth()->user()?->hasPermission('edit_sales_invoices'))
             <a href="{{ route('sales.invoices.edit', $invoice->id) }}" class="btn btn-sm btn-primary">
                 <i class="bi bi-pencil-square me-1"></i> Edit Faktur
             </a>
         @endif
-        @if($invoice->remaining_balance > 0)
+        @if($invoice->status !== 'cancelled' && $invoice->remaining_balance > 0 && auth()->user()?->hasPermission('create_finance_cash_in'))
             <a href="{{ route('finance.cash-in.create', ['sales_invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-success">
                 <i class="bi bi-cash me-1"></i> Terima Pembayaran Kas Masuk
             </a>
         @endif
+        @if($invoice->status !== 'cancelled' && ($invoice->pos_shift_id !== null || (float) $invoice->paid_amount <= 0) && (auth()->user()?->hasPermission('edit_sales_invoices') || auth()->user()?->hasPermission('delete_sales_invoices')))
+            <form method="POST" action="{{ route('sales.invoices.cancel', $invoice->id) }}" class="d-inline" onsubmit="return confirm('Yakin ingin membatalkan faktur {{ $invoice->invoice_number }}? Stok dan jurnal pembalik akan diproses otomatis.');">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-danger">
+                    <i class="bi bi-x-circle me-1"></i> Batalkan Faktur
+                </button>
+            </form>
+        @endif
+        @if(auth()->user()?->hasPermission('print_sales_invoices') || auth()->user()?->hasPermission('view_sales_invoices'))
         <a href="{{ route('sales.invoices.print', $invoice->id) }}" target="_blank" class="btn btn-sm btn-info text-white">
             <i class="bi bi-printer me-1"></i> Cetak Faktur Penjualan
         </a>
+        @endif
     </div>
 </div>
 
@@ -37,7 +47,9 @@
             </div>
         </div>
         <div>
-            @if($invoice->status == 'paid')
+            @if($invoice->status == 'cancelled')
+                <span class="badge badge-light-dark fw-bold px-3 py-2">Dibatalkan</span>
+            @elseif($invoice->status == 'paid')
                 <span class="badge badge-light-success fw-bold px-3 py-2">Lunas (Paid)</span>
             @elseif($invoice->status == 'partial')
                 <span class="badge badge-light-warning fw-bold px-3 py-2">Sebagian (Partial)</span>
@@ -94,6 +106,7 @@
                         <th class="text-center">Jumlah (Qty)</th>
                         <th class="text-center">Koli</th>
                         <th class="text-end">Harga Jual Satuan</th>
+                        <th class="text-end">Titipan / Kg</th>
                         <th class="text-end pe-3">Subtotal</th>
                     </tr>
                 </thead>
@@ -105,6 +118,7 @@
                         <td class="text-center">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }} {{ $item->item->unit->symbol }}</td>
                         <td class="text-center fw-bold text-primary">{{ $item->koli ?: '-' }}</td>
                         <td class="text-end">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                        <td class="text-end">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end pe-3 fw-bold text-gray-900">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
                     </tr>
                     @endforeach
@@ -118,6 +132,12 @@
                     <span>Subtotal Penjualan:</span>
                     <span class="text-gray-800 fw-semibold">Rp {{ number_format($invoice->subtotal, 0, ',', '.') }}</span>
                 </div>
+                @if(($invoice->total_titipan ?? 0) > 0)
+                <div class="d-flex justify-content-between align-items-center mb-2 fs-7 text-muted">
+                    <span>Termasuk Total Titipan:</span>
+                    <span class="text-gray-800 fw-semibold">Rp {{ number_format($invoice->total_titipan, 0, ',', '.') }}</span>
+                </div>
+                @endif
                 <div class="d-flex justify-content-between align-items-center mb-2 fs-7 text-muted">
                     <span>PPN:</span>
                     <span class="text-gray-800 fw-semibold">Rp {{ number_format($invoice->tax_amount, 0, ',', '.') }}</span>

@@ -23,7 +23,8 @@ class ItemController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view_master_items', only: ['index', 'stockCard', 'show']),
+            new Middleware('permission:view_master_items,print_master_items', only: ['stockCard']),
+            new Middleware('permission:view_master_items', only: ['index', 'show']),
             new Middleware('permission:create_master_items', only: ['create', 'store', 'duplicate']),
             new Middleware('permission:edit_master_items', only: ['edit', 'update']),
             new Middleware('permission:delete_master_items', only: ['destroy']),
@@ -80,6 +81,11 @@ class ItemController extends Controller implements HasMiddleware
         $purchaseAccounts = ChartOfAccount::whereIn('type', ['asset', 'liability', 'expense'])->where('is_active', true)->orderBy('code')->get();
 
         return view('items.create', compact('categories', 'brands', 'units', 'branches', 'warehouses', 'inventoryAccounts', 'cogsAccounts', 'salesAccounts', 'purchaseAccounts', 'isPopup'));
+    }
+
+    public function show(Item $item)
+    {
+        return redirect()->route('items.stock-card', $item->id);
     }
 
     public function edit(Item $item)
@@ -296,7 +302,7 @@ class ItemController extends Controller implements HasMiddleware
             'cogs_account_id' => $request->cogs_account_id,
             'sales_account_id' => $request->sales_account_id,
             'purchase_account_id' => $request->purchase_account_id,
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $item->is_active,
             'description' => $request->description,
         ];
 

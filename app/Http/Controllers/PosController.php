@@ -17,10 +17,21 @@ use App\Services\InventoryService;
 use App\Services\JournalService;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 
-class PosController extends Controller
+class PosController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_sales_pos', only: ['index']),
+            new Middleware('permission:create_sales_pos', only: ['store', 'switchBranch', 'openShift', 'dropCash', 'closeShift']),
+            new Middleware('permission:print_sales_pos,view_sales_pos', only: ['receipt', 'shiftReceipt']),
+        ];
+    }
+
     /**
      * Display Point of Sale Cashier interface.
      */
@@ -461,6 +472,18 @@ class PosController extends Controller
     /**
      * Process POS Checkout transaction.
      */
+    /**
+     * Titipan (per kg surcharge) stored separately from unit_price.
+     *
+     * @param  array<string, mixed>  $itemData
+     */
+    private function titipanValue(array $itemData): float
+    {
+        $value = $itemData['titipan'] ?? null;
+
+        return ($value === null || $value === '') ? 0.0 : max(0.0, round((float) $value, 2));
+    }
+
     public function store(Request $request, InventoryService $inventoryService, JournalService $journalService)
     {
         $this->normalizeItemQuantities($request);
@@ -497,6 +520,7 @@ class PosController extends Controller
                 },
             ],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.titipan' => ['nullable', 'numeric', 'min:0'],
             'payments' => ['nullable', 'array'],
             'payments.*.payment_method' => ['nullable', 'in:cash,transfer,qris,deposit'],
             'payments.*.account_id' => ['nullable', 'exists:chart_of_accounts,id'],
@@ -562,10 +586,14 @@ class PosController extends Controller
                 $branchId = $activeShift->branch_id;
 
                 $subtotal = 0.0;
+                $totalTitipan = 0.0;
                 foreach ($request->items as $itemData) {
-                    $subtotal += round((float) $itemData['quantity'] * (float) $itemData['unit_price'], 2);
+                    $lineTitipan = $this->titipanValue($itemData);
+                    $subtotal += round((float) $itemData['quantity'] * ((float) $itemData['unit_price'] + $lineTitipan), 2);
+                    $totalTitipan += round((float) $itemData['quantity'] * $lineTitipan, 2);
                 }
                 $subtotal = round($subtotal, 2);
+                $totalTitipan = round($totalTitipan, 2);
 
                 $discountAmount = (float) ($request->discount_amount ?? 0);
                 $taxAmount = (float) ($request->tax_amount ?? 0);
@@ -672,6 +700,7 @@ class PosController extends Controller
                     'invoice_date' => date('Y-m-d'),
                     'due_date' => date('Y-m-d'),
                     'subtotal' => $subtotal,
+                    'total_titipan' => $totalTitipan,
                     'tax_amount' => $taxAmount,
                     'grand_total' => $grandTotal,
                     'paid_amount' => $grandTotal,
@@ -696,7 +725,8 @@ class PosController extends Controller
                     $item = Item::with(['category', 'boms.items.item'])->findOrFail($itemData['item_id']);
                     $qty = (float) $itemData['quantity'];
                     $price = (float) $itemData['unit_price'];
-                    $lineTotal = round($qty * $price, 2);
+                    $titipan = $this->titipanValue($itemData);
+                    $lineTotal = round($qty * ($price + $titipan), 2);
                     $parsedKoli = InventoryService::parseKoliValue($itemData['koli'] ?? null);
                     $koliString = $parsedKoli > 0
                         ? (fmod($parsedKoli, 1.0) === 0.0 ? (string) (int) $parsedKoli : (string) $parsedKoli)
@@ -708,6 +738,7 @@ class PosController extends Controller
                         'quantity' => $qty,
                         'koli' => $koliString,
                         'unit_price' => $price,
+                        'titipan' => $titipan,
                         'subtotal' => $lineTotal,
                     ]);
 
@@ -925,6 +956,7 @@ class PosController extends Controller
                         'id' => $invoice->id,
                         'invoice_number' => $invoice->invoice_number,
                         'subtotal' => (float) $invoice->subtotal,
+                        'total_titipan' => (float) $invoice->total_titipan,
                         'tax_amount' => (float) $invoice->tax_amount,
                         'grand_total' => (float) $invoice->grand_total,
                         'items' => $invoice->items->map(static fn (SalesInvoiceItem $invItem): array => [
@@ -932,6 +964,7 @@ class PosController extends Controller
                             'quantity' => (float) $invItem->quantity,
                             'koli' => $invItem->koli,
                             'unit_price' => (float) $invItem->unit_price,
+                            'titipan' => (float) $invItem->titipan,
                             'subtotal' => (float) $invItem->subtotal,
                         ])->values()->all(),
                     ],

@@ -56,6 +56,7 @@
                 <th class="text-center" style="width: 70px;">Qty</th>
                 <th class="text-center" style="width: 70px;">Koli</th>
                 <th class="text-right" style="width: 130px;">Harga Satuan</th>
+                <th class="text-right" style="width: 100px;">Titipan/Kg</th>
                 <th class="text-right" style="width: 140px;">Subtotal (Rp)</th>
             </tr>
         </thead>
@@ -71,6 +72,7 @@
                 <td class="text-center font-bold">{{ fmod(round((float) $item->quantity, 2), 1.0) === 0.0 ? number_format((float) $item->quantity, 0, ',', '.') : rtrim(rtrim(number_format((float) $item->quantity, 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
                 <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                <td class="text-right">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                 <td class="text-right font-bold">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</td>
             </tr>
             @endforeach

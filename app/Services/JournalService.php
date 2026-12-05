@@ -92,4 +92,34 @@ class JournalService
             return $journal;
         });
     }
+
+    /**
+     * Post a reversing journal (debit <-> credit swapped) for an existing journal, keeping the original for audit.
+     *
+     * @throws Exception
+     */
+    public function reverseJournal(
+        Journal $journal,
+        string $referenceType,
+        string $description,
+        ?string $transactionDate = null,
+        ?int $userId = null
+    ): Journal {
+        $entries = $journal->entries()->get()->map(static fn (JournalEntry $entry): array => [
+            'account_id' => $entry->account_id,
+            'type' => $entry->type === 'debit' ? 'credit' : 'debit',
+            'amount' => (float) $entry->amount,
+            'memo' => 'Pembalikan: '.($entry->memo ?? $journal->description),
+        ])->all();
+
+        return $this->createJournal(
+            $referenceType,
+            $journal->reference_id,
+            $journal->reference_no,
+            $description,
+            $entries,
+            $transactionDate,
+            $userId
+        );
+    }
 }

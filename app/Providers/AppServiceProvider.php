@@ -7,6 +7,7 @@ use Database\Seeders\MenuSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +26,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (! app()->runningInConsole()) {
+            $host = request()->getHost();
+            if (
+                request()->header('x-forwarded-proto') === 'https'
+                || request()->server('HTTPS') === 'on'
+                || ($host !== '' && ! filter_var($host, FILTER_VALIDATE_IP) && ! in_array($host, ['localhost', '127.0.0.1'], true))
+            ) {
+                URL::forceScheme('https');
+            }
+        }
+
         try {
             if (Schema::hasTable('items') && ! Schema::hasColumn('items', 'image')) {
                 Schema::table('items', function (Blueprint $table) {

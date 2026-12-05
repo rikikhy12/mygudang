@@ -12,6 +12,7 @@ use App\Models\ItemCategory;
 use App\Models\ItemUnitConversion;
 use App\Models\ItemWarehousePrice;
 use App\Models\PosShift;
+use App\Models\Role;
 use App\Models\Routing;
 use App\Models\RoutingStep;
 use App\Models\Unit;
@@ -55,6 +56,8 @@ class ManufacturingAndMultiUnitFeatureTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
+        $adminRole = Role::firstOrCreate(['name' => 'admin'], ['display_name' => 'Administrator']);
+        $this->user->roles()->attach($adminRole);
         $this->actingAs($this->user);
 
         // Warehouses

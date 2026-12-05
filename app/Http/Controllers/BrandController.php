@@ -4,10 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Brand;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class BrandController extends Controller
+class BrandController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_brands', only: ['index']),
+            new Middleware('permission:create_master_brands', only: ['create', 'store']),
+            new Middleware('permission:edit_master_brands', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_brands', only: ['destroy']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Brand::withCount('items');
@@ -41,7 +53,7 @@ class BrandController extends Controller
         ]);
 
         Brand::create([
-            'code' => $request->code ? strtoupper($request->code) : ('BRD-' . strtoupper(substr(uniqid(), -5))),
+            'code' => $request->code ? strtoupper($request->code) : ('BRD-'.strtoupper(substr(uniqid(), -5))),
             'name' => $request->name,
             'description' => $request->description,
             'is_active' => $request->boolean('is_active', true),

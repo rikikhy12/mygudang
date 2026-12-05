@@ -68,79 +68,91 @@ class Menu extends Model
     }
 
     /**
-     * Map menu route to its corresponding granular permission name.
+     * Map menu route to its corresponding granular permission names.
+     *
+     * @return array<int, string>
      */
-    public function getRequiredPermission(): ?string
+    public function getRequiredPermissions(): array
     {
         if ($this->permission_name && $this->permission_name !== 'role:admin') {
-            return $this->permission_name;
+            return [$this->permission_name];
         }
 
         $routeMap = [
             // Master Data
-            'items.index' => 'view_master_items',
-            'coa.index' => 'view_master_coa',
-            'categories.index' => 'view_master_categories',
-            'contacts.index' => 'view_master_contacts',
-            'warehouses.index' => 'view_master_warehouses',
-            'branches.index' => 'view_master_warehouses',
-            'brands.index' => 'view_master_items',
-            'accounting.beginning-balances.index' => 'view_beginning_balances',
+            'items.index' => ['view_master_items'],
+            'coa.index' => ['view_master_coa'],
+            'categories.index' => ['view_master_categories'],
+            'contacts.index' => ['view_master_contacts'],
+            'warehouses.index' => ['view_master_warehouses'],
+            'branches.index' => ['view_master_branches'],
+            'brands.index' => ['view_master_brands'],
+            'accounting.beginning-balances.index' => ['view_beginning_balances'],
 
             // Procurement (Pembelian)
-            'procurement.pr.index' => 'view_procurement_pr',
-            'procurement.po.index' => 'view_procurement_po',
-            'procurement.grn.index' => 'view_procurement_grn',
-            'procurement.invoices.index' => 'view_procurement_invoices',
-            'procurement.returns.index' => 'view_procurement_invoices',
+            'procurement.pr.index' => ['view_procurement_pr'],
+            'procurement.po.index' => ['view_procurement_po'],
+            'procurement.grn.index' => ['view_procurement_grn'],
+            'procurement.invoices.index' => ['view_procurement_invoices'],
+            'procurement.returns.index' => ['view_procurement_returns'],
 
             // Sales (Penjualan)
-            'pos.index' => 'view_sales_pos',
-            'sales.so.index' => 'view_sales_so',
-            'sales.do.index' => 'view_sales_do',
-            'sales.invoices.index' => 'view_sales_invoices',
-            'sales.returns.index' => 'view_sales_invoices',
-            'sales.reports.sales-summary' => 'view_sales_invoices',
-            'sales.reports.commissions' => 'view_sales_invoices',
+            'pos.index' => ['view_sales_pos'],
+            'sales.so.index' => ['view_sales_so'],
+            'sales.do.index' => ['view_sales_do'],
+            'sales.invoices.index' => ['view_sales_invoices'],
+            'sales.returns.index' => ['view_sales_returns'],
+            'sales.reports.sales-summary' => ['view_sales_reports'],
+            'sales.reports.commissions' => ['view_sales_reports'],
 
             // Manufacturing & Produksi
-            'manufacturing.boms.index' => 'view_manufacturing_bom',
-            'manufacturing.routings.index' => 'view_manufacturing_routing',
-            'manufacturing.work_orders.index' => 'view_manufacturing_wo',
+            'manufacturing.boms.index' => ['view_manufacturing_bom'],
+            'manufacturing.routings.index' => ['view_manufacturing_routing'],
+            'manufacturing.work_orders.index' => ['view_manufacturing_wo'],
 
             // Inventory & Stok
-            'inventory.overview' => 'view_inventory_stock',
-            'inventory.movements' => 'view_inventory_ledger',
-            'inventory.adjustments.index' => 'view_inventory_adjustments',
-            'inventory.transfers.index' => 'view_inventory_transfers',
+            'inventory.overview' => ['view_inventory_stock'],
+            'inventory.movements' => ['view_inventory_ledger'],
+            'inventory.adjustments.index' => ['view_inventory_adjustments'],
+            'inventory.transfers.index' => ['view_inventory_transfers'],
 
             // Fixed Assets
-            'assets.index' => 'view_fixed_assets',
-            'assets.depreciation' => 'view_assets_depreciation',
+            'assets.index' => ['view_fixed_assets'],
+            'assets.depreciation' => ['view_assets_depreciation'],
 
             // Finance & Kas Bank
-            'finance.index' => 'view_finance_cash',
-            'finance.deposits.index' => 'view_finance_deposits',
-            'finance.cash-in.create' => 'view_finance_cash_in',
-            'finance.cash-out.create' => 'view_finance_cash_out',
-            'finance.transfers.create' => 'view_finance_transfers',
+            'finance.index' => ['view_finance_cash'],
+            'finance.deposits.index' => ['view_finance_deposits'],
+            'finance.deposits.customer' => ['view_finance_deposits'],
+            'finance.deposits.supplier' => ['view_finance_deposits'],
+            'finance.cash-in.create' => ['view_finance_cash_in', 'create_finance_cash_in'],
+            'finance.cash-out.create' => ['view_finance_cash_out', 'create_finance_cash_out'],
+            'finance.transfer.create' => ['view_finance_transfers', 'create_finance_transfers'],
 
             // Accounting & Laporan
-            'accounting.journals.index' => 'view_accounting_journals',
-            'accounting.general-ledger' => 'view_accounting_gl',
-            'accounting.trial-balance' => 'view_accounting_trial_balance',
-            'accounting.profit-loss' => 'view_accounting_profit_loss',
-            'accounting.balance-sheet' => 'view_accounting_balance_sheet',
-            'accounting.ar-aging' => 'view_accounting_ar_aging',
-            'accounting.ap-aging' => 'view_accounting_ap_aging',
+            'accounting.journals.index' => ['view_accounting_journals'],
+            'accounting.reports.general-ledger' => ['view_accounting_gl'],
+            'accounting.reports.trial-balance' => ['view_accounting_trial_balance'],
+            'accounting.reports.profit-loss' => ['view_accounting_profit_loss'],
+            'accounting.reports.balance-sheet' => ['view_accounting_balance_sheet'],
+            'accounting.reports.ar-aging' => ['view_accounting_ar_aging'],
+            'accounting.reports.ap-aging' => ['view_accounting_ap_aging'],
 
             // Sistem & Keamanan
-            'users.index' => 'view_system_users',
-            'roles.index' => 'view_system_roles',
-            'maintenance.index' => 'view_system_maintenance',
+            'users.index' => ['view_system_users'],
+            'roles.index' => ['view_system_roles'],
+            'maintenance.index' => ['view_system_maintenance'],
         ];
 
-        return $routeMap[$this->route] ?? null;
+        return $routeMap[$this->route] ?? [];
+    }
+
+    /**
+     * Backward-compatible primary permission getter.
+     */
+    public function getRequiredPermission(): ?string
+    {
+        return $this->getRequiredPermissions()[0] ?? null;
     }
 
     /**
@@ -157,14 +169,19 @@ class Menu extends Model
             return true;
         }
 
-        // Menu explicitly restricted to admin role only
-        if ($this->permission_name === 'role:admin') {
+        $perms = $this->getRequiredPermissions();
+        if ($perms !== []) {
+            foreach ($perms as $perm) {
+                if ($user->hasPermission($perm)) {
+                    return true;
+                }
+            }
+
             return false;
         }
 
-        $perm = $this->getRequiredPermission();
-        if ($perm) {
-            return $user->hasPermission($perm);
+        if ($this->permission_name === 'role:admin') {
+            return false;
         }
 
         return true;

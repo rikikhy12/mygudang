@@ -20,6 +20,7 @@ class SalesInvoice extends Model
         'invoice_date',
         'due_date',
         'subtotal',
+        'total_titipan',
         'tax_rate',
         'tax_amount',
         'grand_total',
@@ -37,6 +38,7 @@ class SalesInvoice extends Model
         'invoice_date' => 'date',
         'due_date' => 'date',
         'subtotal' => 'decimal:2',
+        'total_titipan' => 'decimal:2',
         'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'grand_total' => 'decimal:2',
@@ -98,6 +100,10 @@ class SalesInvoice extends Model
 
     public function getRemainingBalanceAttribute(): float
     {
+        if ($this->status === 'cancelled') {
+            return 0.0;
+        }
+
         return max(0, (float) $this->grand_total - (float) $this->paid_amount);
     }
 }

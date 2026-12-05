@@ -16,12 +16,14 @@ class DeliveryOrderItem extends Model
         'quantity',
         'koli',
         'unit_cost',
+        'titipan',
         'total_cost',
     ];
 
     protected $casts = [
         'quantity' => 'decimal:2',
         'unit_cost' => 'decimal:2',
+        'titipan' => 'decimal:2',
         'total_cost' => 'decimal:2',
     ];
 

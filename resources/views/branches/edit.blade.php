@@ -113,6 +113,7 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <div class="form-check form-check-solid p-3 rounded bg-light border border-gray-200">
+                            <input type="hidden" name="is_main" value="0" />
                             <input class="form-check-input ms-0 me-2" type="checkbox" name="is_main" value="1" id="is_main" {{ old('is_main', $branch->is_main) ? 'checked' : '' }} />
                             <label class="form-check-label fw-semibold text-gray-800 fs-7" for="is_main">
                                 Set Sebagai Kantor Pusat (Headquarter)
@@ -122,6 +123,7 @@
                     </div>
                     <div class="col-md-6">
                         <div class="form-check form-check-solid p-3 rounded bg-light border border-gray-200">
+                            <input type="hidden" name="is_active" value="0" />
                             <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" value="1" id="is_active" {{ old('is_active', $branch->is_active) ? 'checked' : '' }} />
                             <label class="form-check-label fw-semibold text-gray-800 fs-7" for="is_active">
                                 Status Cabang Aktif

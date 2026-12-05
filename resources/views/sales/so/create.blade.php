@@ -93,7 +93,8 @@
                                 <th class="text-center" style="width: 130px;">Qty (Kg / Satuan)</th>
                                 <th class="text-center" style="width: 130px;">Koli (Independen)</th>
                                 <th class="text-end" style="width: 180px;">Harga Jual / Satuan (Rp)</th>
-                                <th class="text-end" style="width: 180px;">Subtotal (Qty &times; Harga)</th>
+                                <th class="text-end" style="width: 150px;">Titipan (Rp/Kg)</th>
+                                <th class="text-end" style="width: 180px;">Subtotal (Qty &times; (Harga + Titipan))</th>
                                 <th class="text-center pe-4" style="width: 60px;">Aksi</th>
                             </tr>
                         </thead>
@@ -141,6 +142,9 @@
                                     <div class="margin-warning-box"></div>
                                 </td>
                                 <td>
+                                    <input type="number" step="0.01" name="items[0][titipan]" class="form-control form-control-solid form-control-sm titipan-input text-end" value="0" min="0" oninput="calcTotals()">
+                                </td>
+                                <td>
                                     <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-800" readonly value="Rp {{ number_format($firstItem->selling_price ?? 0, 0, ',', '.') }}">
                                 </td>
                                 <td class="text-center pe-4">
@@ -165,6 +169,10 @@
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <span class="text-muted fw-bold fs-7">Subtotal Pesanan:</span>
                                 <span class="text-gray-900 fw-bolder fs-6" id="displaySubtotal">Rp 0</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-muted fw-bold fs-7">Termasuk Total Titipan:</span>
+                                <span class="text-gray-700 fw-bold fs-7" id="displayTotalTitipan">Rp 0</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <span class="text-muted fw-bold fs-7">Potongan Diskon (Rp):</span>
@@ -323,12 +331,15 @@
 
     function calcTotals() {
         let subtotal = 0;
+        let totalTitipan = 0;
 
         document.querySelectorAll('#soBody tr').forEach(tr => {
             const qty = parseFloat(tr.querySelector('.qty-input')?.value) || 0;
             const priceInput = tr.querySelector('.price-input');
             const price = parseFloat(priceInput?.value) || 0;
-            const line = Math.round((qty * price) * 100) / 100;
+            const titipan = parseFloat(tr.querySelector('.titipan-input')?.value) || 0;
+            const line = Math.round((qty * (price + titipan)) * 100) / 100;
+            totalTitipan += Math.round((qty * titipan) * 100) / 100;
             const lineTotalEl = tr.querySelector('.line-total');
             if (lineTotalEl) lineTotalEl.value = formatRupiah(line);
             subtotal += line;
@@ -362,6 +373,8 @@
         const grandEl = document.getElementById('displayGrandTotal');
 
         if (subtotalEl) subtotalEl.innerText = formatRupiah(subtotal);
+        const titipanEl = document.getElementById('displayTotalTitipan');
+        if (titipanEl) titipanEl.innerText = formatRupiah(totalTitipan);
         if (taxEl) taxEl.innerText = formatRupiah(taxAmount);
         if (grandEl) grandEl.innerText = formatRupiah(grandTotal);
     }
@@ -552,6 +565,9 @@
             <td>
                 <input type="number" step="0.01" name="items[${soIndex}][unit_price]" class="form-control form-control-solid form-control-sm price-input text-end" value="${itemPrice}" min="0" required oninput="calcTotals()">
                 <div class="margin-warning-box"></div>
+            </td>
+            <td>
+                <input type="number" step="0.01" name="items[${soIndex}][titipan]" class="form-control form-control-solid form-control-sm titipan-input text-end" value="0" min="0" oninput="calcTotals()">
             </td>
             <td>
                 <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-800" readonly value="${formatRupiah(itemPrice)}">

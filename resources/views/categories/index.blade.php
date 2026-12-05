@@ -16,9 +16,11 @@
             </div>
         </div>
         <div class="card-toolbar">
-            <a href="{{ route('categories.create') }}" class="btn btn-primary btn-sm fw-bold">
-                <i class="bi bi-plus-circle me-1"></i> Tambah Kategori Baru
-            </a>
+            @if(auth()->user()?->hasPermission('create_master_categories'))
+                <a href="{{ route('categories.create') }}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Tambah Kategori Baru
+                </a>
+            @endif
         </div>
     </div>
 
@@ -116,11 +118,14 @@
                                     Aksi
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-7">
+                                    @if(auth()->user()?->hasPermission('edit_master_categories'))
                                     <li>
                                         <a class="dropdown-item py-2" href="{{ route('categories.edit', $cat->id) }}">
                                             <i class="bi bi-pencil-square text-warning me-2"></i> Edit Kategori
                                         </a>
                                     </li>
+                                    @endif
+                                    @if(auth()->user()?->hasPermission('delete_master_categories'))
                                     <li><hr class="dropdown-divider my-1"></li>
                                     <li>
                                         <form action="{{ route('categories.destroy', $cat->id) }}" method="POST" onsubmit="return confirm('Hapus kategori {{ $cat->name }}?');">
@@ -131,6 +136,7 @@
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
                                 </ul>
                             </div>
                         </td>

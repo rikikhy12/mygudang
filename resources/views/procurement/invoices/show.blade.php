@@ -12,7 +12,7 @@
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-        @if($invoice->status === 'draft')
+        @if($invoice->status === 'draft' && auth()->user()?->hasPermission('edit_procurement_invoices'))
             <form method="POST" action="{{ route('procurement.invoices.confirm', $invoice->id) }}" class="d-inline">
                 @csrf
                 <button type="submit" class="btn btn-sm btn-success fw-semibold">
@@ -20,19 +20,29 @@
                 </button>
             </form>
         @endif
-        @if(!in_array($invoice->status, ['paid', 'cancelled'], true))
+        @if(!in_array($invoice->status, ['paid', 'cancelled'], true) && auth()->user()?->hasPermission('edit_procurement_invoices'))
             <a href="{{ route('procurement.invoices.edit', $invoice->id) }}" class="btn btn-sm btn-primary">
                 <i class="bi bi-pencil-square me-1"></i> Edit Faktur Tagihan
             </a>
         @endif
-        @if($invoice->isConfirmed() && $invoice->remaining_balance > 0)
+        @if($invoice->isConfirmed() && $invoice->remaining_balance > 0 && auth()->user()?->hasPermission('create_finance_cash_out'))
             <a href="{{ route('finance.cash-out.create', ['purchase_invoice_id' => $invoice->id]) }}" class="btn btn-sm btn-danger">
                 <i class="bi bi-cash me-1"></i> Bayar Kas Keluar
             </a>
         @endif
+        @if(! in_array($invoice->status, ['paid', 'cancelled'], true) && (float) $invoice->paid_amount <= 0 && (auth()->user()?->hasPermission('edit_procurement_invoices') || auth()->user()?->hasPermission('delete_procurement_invoices')))
+            <form method="POST" action="{{ route('procurement.invoices.cancel', $invoice->id) }}" class="d-inline" onsubmit="return confirm('Yakin ingin membatalkan faktur pembelian {{ $invoice->invoice_number }}? Stok langsung dan jurnal pembalik akan diproses otomatis.');">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-x-circle me-1"></i> Batalkan Faktur
+                </button>
+            </form>
+        @endif
+        @if(auth()->user()?->hasPermission('print_procurement_invoices') || auth()->user()?->hasPermission('view_procurement_invoices'))
         <a href="{{ route('procurement.invoices.print', $invoice->id) }}" target="_blank" class="btn btn-sm btn-info text-white">
             <i class="bi bi-printer me-1"></i> Cetak Tagihan
         </a>
+        @endif
     </div>
 </div>
 

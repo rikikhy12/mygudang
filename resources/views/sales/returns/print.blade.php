@@ -59,6 +59,7 @@
                 <th class="text-center" style="width: 70px;">Koli</th>
                 <th class="text-center" style="width: 70px;">Berat (Kg)</th>
                 <th class="text-right" style="width: 120px;">Harga Jual/Kg</th>
+                <th class="text-right" style="width: 100px;">Titipan/Kg</th>
                 <th class="text-right" style="width: 130px;">Subtotal (Rp)</th>
                 <th class="text-left" style="width: 150px;">Alasan Retur</th>
             </tr>
@@ -74,6 +75,7 @@
                 <td class="text-center font-bold" style="color: #2563eb;">{{ $item->koli ?: '-' }}</td>
                 <td class="text-center font-bold" style="color: #16a34a;">{{ number_format($item->quantity, 2, ',', '.') }} {{ $item->unit->symbol ?? $item->item->unit->symbol ?? 'Kg' }}</td>
                 <td class="text-right">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                <td class="text-right">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                 <td class="text-right font-bold">Rp {{ number_format($item->total_price, 0, ',', '.') }}</td>
                 <td style="font-size: 11px; color: #475569;">{{ $item->reason ?: '-' }}</td>
             </tr>

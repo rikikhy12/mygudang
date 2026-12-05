@@ -137,6 +137,7 @@
                                 <th class="text-center" style="width: 120px;">Koli / Bal</th>
                                 <th class="text-center" style="width: 130px;">Berat Retur (Kg)</th>
                                 <th class="text-end" style="width: 170px;">Harga Jual / Kg (Rp)</th>
+                                <th class="text-end" style="width: 130px;">Titipan / Kg (Rp)</th>
                                 <th class="text-end" style="width: 170px;">Subtotal (Rp)</th>
                                 <th style="width: 180px;">Alasan Retur</th>
                                 <th class="text-center pe-4" style="width: 50px;">Aksi</th>
@@ -160,6 +161,9 @@
                                     </td>
                                     <td>
                                         <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc" value="{{ $invItem->unit_price }}" required oninput="calculateTotal()">
+                                    </td>
+                                    <td>
+                                        <input type="number" step="0.01" min="0" name="items[{{ $idx }}][titipan]" class="form-control form-control-solid form-control-sm text-end titipan-calc" value="{{ $invItem->titipan ?? 0 }}" oninput="calculateTotal()">
                                     </td>
                                     <td class="text-end">
                                         <input type="text" class="form-control form-control-solid form-control-sm text-end fw-bold line-total" readonly value="Rp 0">
@@ -254,6 +258,9 @@
         <td>
             <input type="number" step="0.01" min="0" name="items[INDEX][unit_price]" class="form-control form-control-solid form-control-sm text-end price-calc" value="0" required oninput="calculateTotal()">
         </td>
+        <td>
+            <input type="number" step="0.01" min="0" name="items[INDEX][titipan]" class="form-control form-control-solid form-control-sm text-end titipan-calc" value="0" oninput="calculateTotal()">
+        </td>
         <td class="text-end">
             <input type="text" class="form-control form-control-solid form-control-sm text-end fw-bold line-total" readonly value="Rp 0">
         </td>
@@ -330,7 +337,8 @@ function calculateTotal() {
     rows.forEach(row => {
         const qty = parseFloat(row.querySelector('.qty-calc')?.value) || 0;
         const price = parseFloat(row.querySelector('.price-calc')?.value) || 0;
-        const line = qty * price;
+        const titipan = parseFloat(row.querySelector('.titipan-calc')?.value) || 0;
+        const line = Math.round((qty * (price + titipan)) * 100) / 100;
         subtotal += line;
         
         const lineElem = row.querySelector('.line-total');

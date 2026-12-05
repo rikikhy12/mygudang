@@ -5,10 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\ChartOfAccount;
 use App\Models\ItemCategory;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
-class ItemCategoryController extends Controller
+class ItemCategoryController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view_master_categories', only: ['index']),
+            new Middleware('permission:create_master_categories', only: ['create', 'store']),
+            new Middleware('permission:edit_master_categories', only: ['edit', 'update']),
+            new Middleware('permission:delete_master_categories', only: ['destroy']),
+        ];
+    }
+
     public function index()
     {
         $categories = ItemCategory::with(['parent', 'inventoryAccount', 'cogsAccount', 'purchaseAccount', 'salesAccount'])

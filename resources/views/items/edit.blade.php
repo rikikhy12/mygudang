@@ -181,6 +181,7 @@
                             <div class="col-md-6">
                                 <label class="form-label fs-7 fw-semibold text-gray-700">Otorisasi Ubah Harga Jual</label>
                                 <div class="form-check form-check-solid p-3 rounded bg-light border border-gray-200">
+                                    <input type="hidden" name="allow_change_price" value="0" />
                                     <input class="form-check-input ms-0 me-2" type="checkbox" name="allow_change_price" value="1" id="allowChangePrice" {{ old('allow_change_price', $item->allow_change_price) ? 'checked' : '' }} />
                                     <label class="form-check-label fw-semibold text-gray-800 fs-7 cursor-pointer" for="allowChangePrice">
                                         <i class="bi bi-pencil-square text-primary me-1"></i> Bisa Ubah Harga Jual saat Transaksi
@@ -191,6 +192,7 @@
                             <div class="col-md-6">
                                 <label class="form-label fs-7 fw-semibold text-gray-700">Status Keaktifan</label>
                                 <div class="form-check form-check-solid p-3 rounded bg-light border border-gray-200">
+                                    <input type="hidden" name="is_active" value="0" />
                                     <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" value="1" id="itemIsActive" {{ old('is_active', $item->is_active) ? 'checked' : '' }} />
                                     <label class="form-check-label fw-semibold text-gray-800 fs-7 cursor-pointer" for="itemIsActive">
                                         Barang Aktif Dijual / Digunakan
@@ -369,6 +371,7 @@
         </form>
     </div>
 </div>
+@endsection
 
 @section('scripts')
 <script>
@@ -511,5 +514,4 @@
         }
     });
 </script>
-@endsection
 @endsection

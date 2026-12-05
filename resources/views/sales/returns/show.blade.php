@@ -113,6 +113,7 @@
                         <th class="text-center" style="width: 120px;">Koli / Bal</th>
                         <th class="text-center" style="width: 140px;">Berat Retur (Kg)</th>
                         <th class="text-end" style="width: 180px;">Harga Jual / Kg</th>
+                        <th class="text-end" style="width: 140px;">Titipan / Kg</th>
                         <th class="text-end" style="width: 180px;">Subtotal</th>
                         <th class="pe-4" style="min-width: 180px;">Alasan Retur</th>
                     </tr>
@@ -131,6 +132,7 @@
                             </span>
                         </td>
                         <td class="text-end">Rp {{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                        <td class="text-end">Rp {{ number_format($item->titipan ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end fw-bold text-gray-900">Rp {{ number_format($item->total_price, 0, ',', '.') }}</td>
                         <td class="pe-4 text-muted">{{ $item->reason ?: '-' }}</td>
                     </tr>
