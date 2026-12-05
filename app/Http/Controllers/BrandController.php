@@ -33,7 +33,7 @@ class BrandController extends Controller implements HasMiddleware
             });
         }
 
-        $brands = $query->orderBy('name')->paginate(15);
+        $brands = $query->orderBy('name')->get();
 
         return view('brands.index', compact('brands'));
     }

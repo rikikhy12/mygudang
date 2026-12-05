@@ -60,7 +60,7 @@ class ItemController extends Controller implements HasMiddleware
             $query->where('item_type', $type);
         }
 
-        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+        $items = $query->orderBy('name')->get();
         $categories = ItemCategory::with('parent')->orderBy('name')->get();
         $brands = Brand::where('is_active', true)->orderBy('name')->get();
 

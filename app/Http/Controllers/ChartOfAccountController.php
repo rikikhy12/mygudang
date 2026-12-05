@@ -29,7 +29,7 @@ class ChartOfAccountController extends Controller implements HasMiddleware
             $query->where('type', $type);
         }
 
-        $accounts = $query->paginate(25)->withQueryString();
+        $accounts = $query->get();
 
         return view('coa.index', compact('accounts', 'type'));
     }
