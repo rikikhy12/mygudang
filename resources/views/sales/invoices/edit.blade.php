@@ -107,7 +107,7 @@
                 </div>
 
                 <!-- Section 2 -->
-                <div class="d-flex align-items-center justify-content-between mb-4 pb-2 border-bottom">
+                <div class="d-flex align-items-center justify-content-between mb-4 pb-2 border-bottom flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <span class="badge badge-circle badge-primary fs-7 fw-bold">2</span>
                         <h4 class="fs-6 fw-bold text-gray-800 m-0">
@@ -119,54 +119,80 @@
                             @endif
                         </h4>
                     </div>
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="addSalesInvoiceRow()">
+                        <i class="ki-outline ki-plus fs-5 me-1"></i> Tambah Baris
+                    </button>
                 </div>
+
+                @if(empty($invoice->delivery_order_id) && isset($warehouses))
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fs-7 fw-semibold text-gray-700 required">Gudang Pengeluaran Barang</label>
+                            <select name="warehouse_id" class="form-select form-select-solid form-select-sm" data-control="select2" required>
+                                @foreach($warehouses as $w)
+                                    <option value="{{ $w->id }}" {{ old('warehouse_id', $priorWarehouseId ?? '') == $w->id ? 'selected' : '' }}>
+                                        {{ $w->code }} - {{ $w->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                @endif
 
                 <div class="table-responsive rounded border mb-4">
                     <table class="table table-row-dashed table-row-gray-200 align-middle gs-4 gy-3 fs-7 mb-0 no-datatable" id="itemsTable">
                         <thead>
                             <tr class="fw-bold text-muted text-uppercase fs-8 bg-light text-nowrap">
-                                <th class="ps-4 py-3">Kode & Nama Barang</th>
-                                <th class="text-center" style="width: 150px;">Qty (Kg / Satuan)</th>
-                                <th class="text-center" style="width: 130px;">Koli (Independen)</th>
-                                <th class="text-end" style="width: 190px;">Harga Jual / Satuan</th>
-                                <th class="text-end" style="width: 150px;">Titipan (Rp/Kg)</th>
-                                <th class="text-end pe-4" style="width: 190px;">Subtotal (Qty &times; (Harga + Titipan))</th>
+                                <th class="ps-4 py-3" style="min-width: 260px;">Pilih Barang / Jasa</th>
+                                <th class="text-center" style="width: 145px;">Qty (Kg / Satuan)</th>
+                                <th class="text-center" style="width: 125px;">Koli (Independen)</th>
+                                <th class="text-end" style="width: 165px;">Harga Jual / Satuan</th>
+                                <th class="text-end" style="width: 135px;">Titipan (Rp/Kg)</th>
+                                <th class="text-end" style="width: 170px;">Subtotal</th>
+                                <th class="text-center pe-3" style="width: 60px;">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="text-gray-700 fw-semibold">
+                        <tbody id="editItemsBody" class="text-gray-700 fw-semibold">
                             @foreach($invoice->items as $idx => $invItem)
-                            @php 
-                                $line = round($invItem->quantity * ($invItem->unit_price + ($invItem->titipan ?? 0)), 2); 
-                                $canChange = (bool) ($invItem->item?->allow_change_price ?? false);
+                            @php
+                                $line = round($invItem->quantity * ($invItem->unit_price + ($invItem->titipan ?? 0)), 2);
                             @endphp
-                            <tr>
+                            <tr class="item-row">
                                 <td class="ps-4">
-                                    <input type="hidden" name="items[{{ $idx }}][item_id]" value="{{ $invItem->item_id }}">
-                                    <span class="text-gray-900 fw-bold">{{ $invItem->item->code }}</span> - {{ $invItem->item->name }}
-                                    @if($invItem->item && $invItem->item->isService())
-                                        <span class="badge badge-light-warning fs-9 ms-1">Jasa</span>
-                                    @endif
-                                    @if($canChange)
-                                        <span class="badge badge-light-success fs-9 ms-1" title="Bisa Ubah Harga"><i class="bi bi-pencil-fill text-success" style="font-size: 8px;"></i> Bebas</span>
-                                    @endif
+                                    <select name="items[{{ $idx }}][item_id]" class="form-select form-select-solid form-select-sm item-select" onchange="onItemChanged(this)" required>
+                                        <option value="">-- Pilih Barang / Jasa --</option>
+                                        @foreach($items as $it)
+                                            <option value="{{ $it->id }}"
+                                                data-price="{{ (float) $it->selling_price }}"
+                                                data-unit="{{ $it->unit?->symbol ?? 'Kg' }}"
+                                                {{ (int) old('items.' . $idx . '.item_id', $invItem->item_id) === $it->id ? 'selected' : '' }}>
+                                                {{ $it->code }} - {{ $it->name }} (Stok: {{ number_format((float) $it->current_stock, 2, ',', '.') }})
+                                            </option>
+                                        @endforeach
+                                    </select>
                                 </td>
                                 <td>
                                     <div class="input-group input-group-sm">
                                         <input type="number" step="0.01" min="0.01" name="items[{{ $idx }}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="{{ old('items.' . $idx . '.quantity', $invItem->quantity) }}" required>
-                                        <span class="input-group-text bg-light border-0 text-muted fs-9">{{ $invItem->item->unit->symbol ?? 'Kg' }}</span>
+                                        <span class="input-group-text bg-light border-0 text-muted fs-9 unit-badge">{{ $invItem->item->unit->symbol ?? 'Kg' }}</span>
                                     </div>
                                 </td>
                                 <td>
                                     <input type="text" name="items[{{ $idx }}][koli]" class="form-control form-control-solid form-control-sm text-center" value="{{ old('items.' . $idx . '.koli', $invItem->koli) }}" placeholder="e.g. 2.5 / 2 Bal">
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end {{ !$canChange ? 'bg-light text-muted' : 'border-success' }}" value="{{ old('items.' . $idx . '.unit_price', $invItem->unit_price) }}" required {{ !$canChange ? 'readonly' : '' }} title="{{ $canChange ? 'Harga jual dapat diketik/diubah' : 'Harga jual terkunci master' }}">
+                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end" value="{{ old('items.' . $idx . '.unit_price', $invItem->unit_price) }}" required>
                                 </td>
                                 <td>
-                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][titipan]" class="form-control form-control-solid form-control-sm titipan-calc text-end" value="{{ old('items.' . $idx . '.titipan', $invItem->titipan ?? 0) }}" title="Titipan per Kg (kolom terpisah dari harga)">
+                                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][titipan]" class="form-control form-control-solid form-control-sm titipan-calc text-end" value="{{ old('items.' . $idx . '.titipan', $invItem->titipan ?? 0) }}">
                                 </td>
-                                <td class="pe-4">
+                                <td>
                                     <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-900" readonly value="Rp {{ number_format($line, 0, ',', '.') }}">
+                                </td>
+                                <td class="text-center pe-3">
+                                    <button type="button" class="btn btn-icon btn-sm btn-light-danger" onclick="removeSalesInvoiceRow(this)" title="Hapus Baris">
+                                        <i class="ki-outline ki-trash fs-5"></i>
+                                    </button>
                                 </td>
                             </tr>
                             @endforeach
@@ -225,6 +251,86 @@
 
 @section('scripts')
 <script>
+    let editRowIdx = {{ $invoice->items->count() }};
+    const editItemsOptionsHtml = `@foreach($items as $it)<option value="{{ $it->id }}" data-price="{{ (float) $it->selling_price }}" data-unit="{{ $it->unit?->symbol ?? 'Kg' }}">{{ addslashes($it->code . ' - ' . $it->name) }} (Stok: {{ number_format((float) $it->current_stock, 2, ',', '.') }})</option>@endforeach`;
+
+    function initRowSelect2(selectEl) {
+        if (window.$ && $.fn.select2) {
+            $(selectEl).select2({ width: '100%', placeholder: '-- Pilih Barang / Jasa --' });
+            $(selectEl).off('change.editItem').on('change.editItem', function () {
+                onItemChanged(this);
+            });
+        }
+    }
+
+    function onItemChanged(selectEl) {
+        const opt = selectEl.options[selectEl.selectedIndex];
+        const tr = selectEl.closest('tr');
+        if (!opt || !tr) return;
+        const price = opt.getAttribute('data-price');
+        const unit = opt.getAttribute('data-unit') || 'Kg';
+        const priceInput = tr.querySelector('.price-calc');
+        const unitBadge = tr.querySelector('.unit-badge');
+        if (price !== null && priceInput) {
+            priceInput.value = price;
+        }
+        if (unitBadge) {
+            unitBadge.textContent = unit;
+        }
+        recomputeInvoice();
+    }
+
+    function addSalesInvoiceRow() {
+        const tbody = document.getElementById('editItemsBody');
+        const idx = editRowIdx++;
+        const tr = document.createElement('tr');
+        tr.className = 'item-row';
+        tr.innerHTML = `
+            <td class="ps-4">
+                <select name="items[${idx}][item_id]" class="form-select form-select-solid form-select-sm item-select" onchange="onItemChanged(this)" required>
+                    <option value="">-- Pilih Barang / Jasa --</option>
+                    ${editItemsOptionsHtml}
+                </select>
+            </td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <input type="number" step="0.01" min="0.01" name="items[${idx}][quantity]" class="form-control form-control-solid form-control-sm qty-calc text-center" value="1" required>
+                    <span class="input-group-text bg-light border-0 text-muted fs-9 unit-badge">Kg</span>
+                </div>
+            </td>
+            <td>
+                <input type="text" name="items[${idx}][koli]" class="form-control form-control-solid form-control-sm text-center" value="" placeholder="e.g. 2.5 / 2 Bal">
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0" name="items[${idx}][unit_price]" class="form-control form-control-solid form-control-sm price-calc text-end" value="0" required>
+            </td>
+            <td>
+                <input type="number" step="0.01" min="0" name="items[${idx}][titipan]" class="form-control form-control-solid form-control-sm titipan-calc text-end" value="0">
+            </td>
+            <td>
+                <input type="text" class="form-control form-control-solid form-control-sm line-total text-end fw-bold text-gray-900" readonly value="Rp 0">
+            </td>
+            <td class="text-center pe-3">
+                <button type="button" class="btn btn-icon btn-sm btn-light-danger" onclick="removeSalesInvoiceRow(this)" title="Hapus Baris">
+                    <i class="ki-outline ki-trash fs-5"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+        initRowSelect2(tr.querySelector('.item-select'));
+        recomputeInvoice();
+    }
+
+    function removeSalesInvoiceRow(btn) {
+        const tbody = document.getElementById('editItemsBody');
+        if (tbody.querySelectorAll('tr.item-row').length <= 1) {
+            alert('Minimal harus ada 1 baris barang pada faktur.');
+            return;
+        }
+        btn.closest('tr').remove();
+        recomputeInvoice();
+    }
+
     function formatRupiah(num) {
         return 'Rp ' + Number(Math.round(num)).toLocaleString('id-ID');
     }
@@ -278,6 +384,7 @@
     });
 
     document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('#editItemsBody .item-select').forEach(initRowSelect2);
         recomputeInvoice();
     });
 </script>

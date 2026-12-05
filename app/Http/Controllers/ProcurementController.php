@@ -716,11 +716,12 @@ class ProcurementController extends Controller implements HasMiddleware
             return back()->with('error', 'Tagihan yang sudah lunas atau dibatalkan tidak dapat diedit.');
         }
 
-        $suppliers = Contact::suppliers()->where('is_active', true)->get();
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $suppliers = Contact::suppliers()->where('is_active', true)->orderBy('name')->get();
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
+        $items = Item::with(['category', 'unit'])->where('is_active', true)->orderBy('name')->get();
         $invoice->load(['supplier', 'warehouse', 'purchaseOrder', 'goodsReceipt', 'items.item.unit']);
 
-        return view('procurement.invoices.edit', compact('invoice', 'suppliers', 'warehouses'));
+        return view('procurement.invoices.edit', compact('invoice', 'suppliers', 'warehouses', 'items'));
     }
 
     public function invoiceUpdate(

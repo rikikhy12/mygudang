@@ -864,10 +864,16 @@ class SalesController extends Controller implements HasMiddleware
             return back()->with('error', 'Faktur yang sudah lunas atau dibatalkan tidak dapat diedit. Silakan sesuaikan via menu pembayaran/jurnal.');
         }
 
-        $customers = Contact::customers()->where('is_active', true)->get();
+        $customers = Contact::customers()->where('is_active', true)->orderBy('name')->get();
+        $items = Item::with(['category', 'unit'])->where('is_active', true)->orderBy('name')->get();
+        $warehouses = Warehouse::where('is_active', true)->orderBy('name')->get();
+        $priorWarehouseId = StockLedger::where('reference_id', $invoice->id)
+            ->whereIn('reference_type', ['DIRECT_SALES_INVOICE', 'DIRECT_SALES_INVOICE_BUNDLE'])
+            ->latest('id')
+            ->value('warehouse_id') ?: $warehouses->first()?->id;
         $invoice->load(['customer', 'salesOrder', 'deliveryOrder', 'items.item.unit']);
 
-        return view('sales.invoices.edit', compact('invoice', 'customers'));
+        return view('sales.invoices.edit', compact('invoice', 'customers', 'items', 'warehouses', 'priorWarehouseId'));
     }
 
     public function invoiceUpdate(Request $request, SalesInvoice $invoice, InventoryService $inventoryService, JournalService $journalService)
